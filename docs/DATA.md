@@ -29,7 +29,7 @@ Your own result files (parcel tables, CIFTI, GIFTI) will be read from the local 
 | `license.attribution` | Required acknowledgement text. |
 | `license.audited` | Date the terms were read and recorded. `null` means not audited. |
 | `citation.text`, `citation.doi` | How to cite the source. |
-| `acquisition` | How to obtain the file, `fetch` or `manual` (below). |
+| `acquisition` | How to obtain the file or file set, `fetch` or `manual` (below). |
 
 Check the manifest from `pipeline/`:
 
@@ -45,7 +45,7 @@ The pipeline will build a source only when all three hold:
 
 1. the license is audited (`license.audited` is set),
 2. `license.local_use` is `true`,
-3. a `sha256` checksum is recorded in `acquisition`.
+3. a `sha256` checksum is recorded for the acquired file. For a manual acquisition with a `files` list, every listed file needs its own checksum.
 
 Otherwise the build will stop with a message naming each missing condition. `copy_between_own_machines` and `redistribute` are not part of this rule.
 
@@ -53,9 +53,22 @@ Otherwise the build will stop with a message naming each missing condition. `cop
 
 A `fetch` source has a `url` and a `sha256`. The pipeline will download the file and verify the checksum. Download and verification are not implemented yet.
 
-A `manual` source cannot be downloaded automatically, usually because the provider requires you to accept data use terms first. Its entry has an `instructions_url`, the expected `filename` and a `sha256`. Download the file from the instructions page, accept the terms, and keep it under exactly that filename (a relative path). The pipeline will verify the checksum before using it.
+A `manual` source cannot be downloaded automatically, usually because the provider requires you to accept data use terms first. A single-file entry has an `instructions_url`, `filename` and `sha256`. For a collection, use `files` and record each relative filename with its own `sha256`:
 
-An entry holds one file and one checksum. Sources that are several files or a folder (`fsaverage`, `dk`, `dkt`, `brodmann-fs-ba`, and `aseg-fsaverage`, which comes from the fsaverage folder) name one file for now. Do not record a checksum for them until the manifest supports a list of files, which comes with the first build stage; one checksum would leave the other files unverified. Where to place the file will be set when the download stage is implemented.
+```yaml
+acquisition:
+  mode: manual
+  instructions_url: https://example.org/download
+  files:
+    - filename: data/component-a.dat
+      sha256: null
+    - filename: data/component-b.dat
+      sha256: null
+```
+
+Download the files from the instructions page, accept any required terms, and keep them under exactly the listed relative paths. A source with any missing checksum remains unbuildable.
+
+Some FreeSurfer sources consist of several files or directories (`fsaverage`, `dk`, `dkt`, `brodmann-fs-ba`, and `aseg-fsaverage`). The manifest supports a `files` list so each file can be checked separately. List the complete set of files required by a build before recording their checksums; a checksum for only one file does not verify the rest. The download stage will use the relative paths recorded in the manifest.
 
 ## What the data guard rejects
 

@@ -2,7 +2,7 @@
 """Source manifest model and license gate.
 
 A source can be built only when its license was audited, local use is allowed
-and the checksum of its file is recorded.
+and the checksum of every acquired file is recorded.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from pydantic import (
     UrlConstraints,
     ValidationError,
     field_validator,
+    model_validator,
 )
 
 HttpsUrl = Annotated[HttpUrl, UrlConstraints(allowed_schemes=["https"])]
@@ -86,9 +87,7 @@ class FetchAcquisition(_Model):
     _sha = field_validator("sha256")(_check_sha256)
 
 
-class ManualAcquisition(_Model):
-    mode: Literal["manual"]
-    instructions_url: HttpsUrl
+class AcquisitionFile(_Model):
     filename: str
     sha256: str | None
 
@@ -97,10 +96,45 @@ class ManualAcquisition(_Model):
     @field_validator("filename")
     @classmethod
     def _relative_filename(cls, value: str) -> str:
-        # An absolute path has an empty first part, so it is rejected too.
         if "\\" in value or any(part in ("", ".", "..") for part in value.split("/")):
             raise ValueError("filename must be a relative path with no empty, '.' or '..' parts")
         return value
+
+
+class ManualAcquisition(_Model):
+    mode: Literal["manual"]
+    instructions_url: HttpsUrl
+    filename: str | None = None
+    sha256: str | None = None
+    files: list[AcquisitionFile] | None = None
+
+    _sha = field_validator("sha256")(_check_sha256)
+
+    @field_validator("filename")
+    @classmethod
+    def _relative_filename(cls, value: str | None) -> str | None:
+        if value is not None and (
+            "\\" in value or any(part in ("", ".", "..") for part in value.split("/"))
+        ):
+            raise ValueError("filename must be a relative path with no empty, '.' or '..' parts")
+        return value
+
+    @model_validator(mode="after")
+    def _one_file_shape(self) -> "ManualAcquisition":
+        if self.files is None:
+            if self.filename is None or "sha256" not in self.model_fields_set:
+                raise ValueError(
+                    "manual acquisition needs filename and sha256 fields, or a files list"
+                )
+            return self
+        if not self.files:
+            raise ValueError("files must contain at least one file")
+        if "filename" in self.model_fields_set or "sha256" in self.model_fields_set:
+            raise ValueError("use either filename/sha256 or files, not both")
+        names = [item.filename for item in self.files]
+        if len(names) != len(set(names)):
+            raise ValueError("files must not repeat a filename")
+        return self
 
 
 class Citation(_Model):
@@ -222,7 +256,17 @@ def missing_conditions(source: Source) -> list[str]:
         missing.append("license not audited")
     if source.license.local_use is not True:
         missing.append("local use not allowed or unclear")
-    sha = source.acquisition.sha256
+    acquisition = source.acquisition
+    if isinstance(acquisition, ManualAcquisition) and acquisition.files is not None:
+        missing_files = [
+            item.filename
+            for item in acquisition.files
+            if item.sha256 is None or not _SHA256_RE.fullmatch(item.sha256)
+        ]
+        if missing_files:
+            missing.append("no sha256 checksum for " + ", ".join(missing_files))
+        return missing
+    sha = acquisition.sha256
     # Checked again here because a Source can be built or copied without validation.
     if sha is None or not _SHA256_RE.fullmatch(sha):
         missing.append("no sha256 checksum")

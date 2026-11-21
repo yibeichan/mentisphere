@@ -221,6 +221,42 @@ def test_audited_manual_source_with_sha256_buildable(tmp_path):
     assert_buildable(src)
 
 
+def test_manual_file_set_requires_and_checks_every_sha256(tmp_path):
+    acq = f"""
+    mode: manual
+    instructions_url: https://example.org/how
+    files:
+      - filename: data/left.bin
+        sha256: {SHA}
+      - filename: data/right.bin
+        sha256: null"""
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=acq)))
+    with pytest.raises(NotBuildable, match="data/right.bin"):
+        assert_buildable(src)
+
+    complete = acq.replace("sha256: null", f"sha256: {SHA}")
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=complete)))
+    assert_buildable(src)
+
+
+def test_manual_file_set_rejects_duplicate_and_unsafe_paths(tmp_path):
+    acq = f"""
+    mode: manual
+    instructions_url: https://example.org/how
+    files:
+      - filename: data/left.bin
+        sha256: {SHA}
+      - filename: data/right.bin
+        sha256: {SHA}"""
+    duplicate = acq.replace("data/right.bin", "data/left.bin")
+    with pytest.raises(SourceError, match="repeat a filename"):
+        load_sources(write(tmp_path, source_yaml(acquisition=duplicate)))
+
+    unsafe = acq.replace("data/right.bin", "../right.bin")
+    with pytest.raises(SourceError, match="filename"):
+        load_sources(write(tmp_path, source_yaml(acquisition=unsafe)))
+
+
 def test_fully_audited_source_buildable(tmp_path):
     (src,) = load_sources(write(tmp_path, source_yaml()))
     assert_buildable(src)
