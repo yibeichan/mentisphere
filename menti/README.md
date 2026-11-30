@@ -74,3 +74,6 @@ Where output goes:
   the message to stderr as plain text, exit code 2, nothing on stdout.
 
 Tests build their own synthetic data folders; no atlas files are committed.
+
+Debugging: set `MENTI_DEBUG=1` to re-raise an unexpected (non-data) exception with its traceback
+instead of the `unexpected ...` error and exit code 2.

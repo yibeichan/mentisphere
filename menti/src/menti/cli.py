@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -96,29 +97,34 @@ def _text_at(doc: dict[str, Any]) -> str:
             if r["hemisphere"]:
                 head += f" hemisphere {r['hemisphere']}"
             head += f", {r['distance_mm']:.2f} mm"
-        elif r["status"] == "nearest" and r["nearest"]:
-            head += f" {_desc(r['nearest'])}"
-            if r["distance_mm"] is not None:
-                head += f", {r['distance_mm']:.2f} mm"
+        elif r["status"] == "nearest":
+            if r["nearest"]:
+                head += f", closest labeled {_desc(r['nearest'])}, {r['distance_mm']:.2f} mm"
+            else:
+                head += ", no labeled vertex or voxel in range"
         lines.append(head)
         if r["reason"]:
             lines.append(f"    {r['reason']}")
         for c in r["candidates"]:
-            what = c["label"] or c["nearest"]
-            lines.append(f"    candidate {c['hemisphere']}: {c['status']} {_desc(what)}")
+            if "voxel" in c:
+                where = f"voxel {c['voxel']}" + (" (outside the grid)" if c.get("outside_volume") else "")
+                lines.append(f"    candidate {where}: {_desc(c['label'])}")
+            else:
+                what = c["label"] or c["nearest"]
+                lines.append(f"    candidate hemisphere {c['hemisphere']}: {c['status']} {_desc(what)}")
     lines += [f"warning: {w}" for w in doc["warnings"]]
     if doc["no_label_in_range"]:
         lines.append("no label in range: no queried atlas has a label, surface vertex or voxel within range")
     return "\n".join(lines)
 
 
-def run(args: argparse.Namespace) -> tuple[dict[str, Any], str, int]:
+def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     data = Data(resolve_data_dir(getattr(args, "data", None)))
     if args.command == "resolve":
         cands, warns = resolve(data, args.term, load_aliases(
             Path(args.aliases) if args.aliases else None), args.atlas)
         doc = {"term": args.term, "atlas": args.atlas, "candidates": cands, "warnings": warns}
-        return doc, _text_resolve(doc), EXIT_OK if cands else EXIT_NO_MATCH
+        return doc, EXIT_OK if cands else EXIT_NO_MATCH
     doc = lookup(data, parse_xyz(args.xyz), args.space, args.max_distance,
                  args.midline_margin, args.atlas)
     if doc["errors"]:
@@ -129,7 +135,7 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], str, int]:
         code = EXIT_OK
     else:
         code = EXIT_NO_MATCH
-    return doc, _text_at(doc), code
+    return doc, code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -138,9 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     argv = [f" {a}" if _NEG_XYZ.fullmatch(a) else a for a in argv]
     args = build_parser().parse_args(argv)
     try:
-        doc, text, code = run(args)
+        doc, code = run(args)
+        as_text = bool(getattr(args, "text", False))
+        text = (_text_resolve(doc) if args.command == "resolve" else _text_at(doc)) if as_text else ""
     except Exception as exc:  # any failure is exit 2, never 1 (no match)
         if not isinstance(exc, MentiError):
+            if os.environ.get("MENTI_DEBUG"):
+                raise
             exc = MentiError(f"unexpected {type(exc).__name__}: {exc}")
         if getattr(args, "text", False):
             print(f"menti: error: {exc}", file=sys.stderr)
