@@ -61,9 +61,9 @@ def open_regular(root: Path, rel: str, single_link: bool = True) -> tuple[int, o
     return fd, st
 
 
-def _read_json(root: Path, rel: str) -> Any:
-    """Parse `root/rel`, which must be a regular file reached without a symlink and without
-    blocking (a FIFO or a link is an error, not a hang or a redirect)."""
+def read_regular(root: Path, rel: str) -> bytes:
+    """Bytes of `root/rel`, a regular file reached without a symlink and without blocking
+    (a FIFO or a link is an error, not a hang or a redirect)."""
     path = root / rel
     opened = open_regular(root, rel, single_link=False)
     if opened is None:
@@ -71,10 +71,14 @@ def _read_json(root: Path, rel: str) -> Any:
             raise MentiError(f"missing file: {path}")
         raise MentiError(f"{path} is not a regular file (symbolic links, pipes and other special files are refused)")
     with os.fdopen(opened[0], "rb") as fh:
-        try:
-            return json.loads(fh.read())
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise MentiError(f"invalid JSON in {path}: {exc}") from None
+        return fh.read()
+
+
+def _read_json(root: Path, rel: str) -> Any:
+    try:
+        return json.loads(read_regular(root, rel))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise MentiError(f"invalid JSON in {root / rel}: {exc}") from None
 
 
 @dataclass(frozen=True)
@@ -138,22 +142,24 @@ class Data:
         return out
 
     def coords(self, template: str, hemi: str, surface: str = "midthickness") -> np.ndarray:
-        path = self.root / "surfaces" / template / f"{hemi}.{surface}.coords.bin"
-        if not path.is_file():
-            raise MentiError(f"missing file: {path}")
-        raw = np.fromfile(path, dtype="<f4")
+        rel = f"surfaces/{template}/{hemi}.{surface}.coords.bin"
+        path = self.root / rel
+        raw = np.frombuffer(read_regular(self.root, rel), dtype="<f4")
         if raw.size % 3 or raw.size == 0:
             raise MentiError(f"{path}: size is not a multiple of 3 float32 values")
         return raw.reshape(-1, 3).astype(np.float64)
 
     def labels(self, atlas: str, template: str, hemi: str) -> np.ndarray:
-        path = self.root / "labels" / atlas / template / f"{hemi}.labels.bin"
-        if not path.is_file():
-            raise MentiError(f"missing file: {path}")
-        return np.fromfile(path, dtype="<i4")
+        rel = f"labels/{atlas}/{template}/{hemi}.labels.bin"
+        raw = read_regular(self.root, rel)
+        return np.frombuffer(raw[: len(raw) // 4 * 4], dtype="<i4")
 
     def volume_path(self, atlas: str, space: str) -> Path:
         return self.root / "volumes" / atlas / f"{space}.nii.gz"
+
+    def volume_bytes(self, atlas: str, space: str) -> bytes:
+        """The volume file's bytes (gzip), read like the JSON files: no symlinks, no pipes."""
+        return read_regular(self.root, f"volumes/{atlas}/{space}.nii.gz")
 
 
 def _parse_catalog(catalog: dict[str, Any]) -> tuple[dict[str, Atlas], list[dict[str, Any]]]:

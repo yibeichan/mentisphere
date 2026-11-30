@@ -85,6 +85,7 @@ class FdResponse:
                  headers: dict[str, str] | None = None):
         self.fd, self.size, self.media_type, self.head_only = fd, size, media_type, head_only
         self.headers = headers or {}
+        self._reading: asyncio.Future[bytes] | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         gone = asyncio.Event()
@@ -102,7 +103,9 @@ class FdResponse:
             await send({"type": "http.response.start", "status": 200, "headers": headers})
             remaining = 0 if self.head_only else self.size
             while remaining > 0 and not gone.is_set():
-                chunk = await run_in_threadpool(os.read, self.fd, min(remaining, 1 << 16))
+                reading = asyncio.ensure_future(run_in_threadpool(os.read, self.fd, min(remaining, 1 << 16)))
+                self._reading = reading
+                chunk = await asyncio.shield(reading)  # a cancel here leaves the read running; see finally
                 if not chunk:
                     break
                 remaining -= len(chunk)
@@ -111,7 +114,13 @@ class FdResponse:
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
         finally:
             watcher.cancel()
-            os.close(self.fd)
+            reading = self._reading
+            if reading is not None and not reading.done():
+                # Cancelled mid-read: the worker thread still uses the fd, so close it only when the read
+                # returns (closing now could hand the number to another file the thread would then read).
+                reading.add_done_callback(lambda _: os.close(self.fd))
+            else:
+                os.close(self.fd)
 
 
 def file_response(request: Request, opened: tuple[int, os.stat_result], media_type: str,
@@ -333,6 +342,12 @@ def request_protocol() -> type:
 
     class Protocol(H11Protocol):
         _deadline: float | None = None
+
+        def connection_made(self, transport: Any) -> None:
+            super().connection_made(transport)
+            # A connection that sends nothing is dropped like one that sends half a request.
+            self._deadline = self.loop.time() + REQUEST_TIMEOUT_SECONDS
+            self.timeout_keep_alive_task = self.loop.call_later(REQUEST_TIMEOUT_SECONDS, self._abort_slow_request)
 
         def data_received(self, data: bytes) -> None:
             super().data_received(data)

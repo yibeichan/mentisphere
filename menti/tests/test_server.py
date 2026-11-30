@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import unquote
@@ -851,3 +852,86 @@ def world_dist(tmp_path):
     dist.mkdir()
     (dist / "index.html").write_text("<html></html>")
     return dist
+
+
+# --- review round 3 ---------------------------------------------------------------------------
+
+def test_silent_connections_do_not_lock_the_server_out(threaded_server):
+    from menti.server import MAX_CONNECTIONS
+    port = threaded_server
+    silent = [socket.create_connection(("127.0.0.1", port)) for _ in range(MAX_CONNECTIONS + 12)]
+    try:
+        time.sleep(3)  # past the (shortened) request deadline
+        r = httpx.get(f"http://127.0.0.1:{port}/data/catalog.json", timeout=10)
+        assert r.status_code == 200
+        assert all(_closed_within(c, 2) for c in silent[:10]), "silent connections stayed open"
+    finally:
+        for c in silent:
+            c.close()
+
+
+def test_idle_keep_alive_connection_still_closes_and_requests_still_work(threaded_server):
+    port = threaded_server
+    with socket.create_connection(("127.0.0.1", port)) as c:
+        c.sendall(b"GET /data/catalog.json HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        c.settimeout(5)
+        assert c.recv(100000).startswith(b"HTTP/1.1 200")
+
+
+@pytest.mark.parametrize("kind", ["labels", "coords", "volume"])
+@pytest.mark.parametrize("how", ["symlink", "fifo"])
+def test_lookup_data_files_refuse_links_and_pipes(demo, alarm, capsys, kind, how):
+    rel, atlas = {"labels": ("labels/demo/demo-surf/L.labels.bin", "demo"),
+                  "coords": ("surfaces/demo-surf/L.midthickness.coords.bin", "demo"),
+                  "volume": ("volumes/demo-sub/demo.nii.gz", "demo-sub")}[kind]
+    path = demo / rel
+    if how == "fifo":
+        path.unlink()
+        os.mkfifo(path)
+    else:
+        real = demo.parent / "real-copy.bin"
+        path.rename(real)
+        path.symlink_to(real)
+    code = main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo", "--atlas", atlas])
+    out = capsys.readouterr().out
+    assert code == 2 and "not a regular file" in out
+
+
+def test_fd_closed_only_after_a_cancelled_read_returns(world, monkeypatch):
+    from menti.server import FdResponse, open_regular
+    fd, st = open_regular(world["data"], "catalog.json")
+    real_read = os.read
+    started, release = threading.Event(), threading.Event()
+
+    def slow_read(f, n):
+        if f == fd:
+            started.set()
+            release.wait(10)
+        return real_read(f, n)
+
+    monkeypatch.setattr(os, "read", slow_read)
+
+    async def scenario():
+        async def receive():
+            await asyncio.sleep(3600)
+
+        async def send(message):
+            pass
+
+        task = asyncio.ensure_future(FdResponse(fd, st.st_size, "application/json", False)({"type": "http"}, receive, send))
+        while not started.is_set():
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        os.fstat(fd)  # the worker thread is still reading: the fd must still be open
+        release.set()
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            try:
+                os.fstat(fd)
+            except OSError:
+                return True
+        return False
+
+    assert asyncio.run(scenario()), "fd leaked after the read returned"

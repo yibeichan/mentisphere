@@ -22,6 +22,7 @@ label, with a reason. A broken atlas is reported per atlas with status "error".
 """
 from __future__ import annotations
 
+import gzip
 import itertools
 import math
 from typing import Any
@@ -153,14 +154,22 @@ def _axis_candidates(f: float) -> list[int]:
     return [int(np.floor(f + 0.5))]
 
 
+def _nifti_from_bytes(raw: bytes) -> Any:
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    try:
+        return nib.Nifti1Image.from_bytes(raw)
+    except Exception:
+        return nib.Nifti2Image.from_bytes(raw)
+
+
 def _volume(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance: float
             ) -> dict[str, Any]:
     path = data.volume_path(atlas.key, atlas.space)
-    if not path.is_file():
-        raise MentiError(f"missing file: {path}")
+    raw = data.volume_bytes(atlas.key, atlas.space)  # MentiError for missing, linked or special files
     table = data.table(atlas.key)
     try:
-        img = nib.load(path)
+        img = _nifti_from_bytes(raw)
         arr = np.asanyarray(img.dataobj)
     except Exception as exc:  # unreadable or corrupt file: a data error
         raise MentiError(f"{path}: cannot read volume ({type(exc).__name__}: {exc})") from None
