@@ -530,7 +530,9 @@ def test_port_in_use_exits_2_with_error_message(world):
 
 
 @pytest.mark.parametrize("port", ["0", "65536", "99999", "-1", "abc", ""])
-def test_bad_port_refused(world, port, capsys):
+def test_bad_port_refused(world, port, capsys, monkeypatch):
+    import uvicorn
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: pytest.fail("server started on a bad port"))
     with pytest.raises(SystemExit) as exc:
         main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]), "--port", port])
     assert exc.value.code == 2
