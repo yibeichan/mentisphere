@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // URL view state: the URL is the source of truth for the view, so a CLI link
 // and a browser session agree. Schema: docs/URL_STATE.md.
 

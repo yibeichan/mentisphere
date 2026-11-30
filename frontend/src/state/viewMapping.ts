@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { CameraPresetId } from '@/types/brain'
 import type { HemisphereChoice, ViewPreset } from './viewUrl'
 

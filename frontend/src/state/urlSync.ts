@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { useBrainStore, type BrainState } from '@/store/brainStore'
 import { encodeViewState, type ViewState } from './viewUrl'
 
