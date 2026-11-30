@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """menti command line: resolve and at."""
 from __future__ import annotations
 

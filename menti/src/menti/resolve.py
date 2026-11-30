@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Resolve a term to candidate regions.
 
 Tiers, in order: exact, alias, fuzzy. A region appears once, under its best

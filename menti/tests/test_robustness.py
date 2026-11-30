@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Malformed data, boundary points, argument validation, error contract."""
 import json
 

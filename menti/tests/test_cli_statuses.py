@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Every status `menti at` can return, through main(), in JSON and --text mode."""
 import json
 

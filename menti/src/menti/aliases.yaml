@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Alias table: a term maps to candidate region ids, each entry with a citation.
 # The shipped table is empty. Real aliases need a cited source and approval.
 #

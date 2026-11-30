@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Read a built data folder (layout version 0) and nothing else."""
 from __future__ import annotations
 

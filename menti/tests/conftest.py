@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Synthetic data folder following the shared layout (version 0), built in tmp_path."""
 from __future__ import annotations
 

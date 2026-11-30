@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Coordinate lookups: the label under a point in every atlas.
 
 Surface atlases: nearest vertex of the template's midthickness surface,
