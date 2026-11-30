@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadScene, DataUnavailable, fetchJson } from './loadScene'
-import { DataError, type CatalogAtlas } from './surfaceData'
+import { loadScene, loadIndex, DataUnavailable, fetchJson } from './loadScene'
+import { DataError, type Catalog, type CatalogAtlas } from './surfaceData'
 
 /** A one-quad surface (4 vertices, 2 triangles) as binary glTF, vertex i at x = x0 + i. */
 function glb(x0: number): ArrayBuffer {
@@ -60,6 +60,11 @@ const table = [
   { index: 9, label: 'R_1', id: 'demo:R_1', name: 'R1', hemisphere: 'R', color: '#4363d8' },
 ]
 
+const catalog: Catalog = {
+  atlases: [atlas],
+  regions: table.map((row) => ({ id: row.id, atlas: 'demo', label: row.label, index: row.index, name: row.name, hemisphere: row.hemisphere as 'L' | 'R' })),
+}
+
 type Files = Record<string, ArrayBuffer | object>
 
 function serve(files: Files): void {
@@ -88,7 +93,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('loadScene', () => {
   it('pairs each hemisphere with its own mesh and labels', async () => {
     serve(good())
-    const scene = await loadScene(atlas, 'inflated')
+    const scene = await loadScene(atlas, 'inflated', catalog)
     const left = scene.hemis.L
     const right = scene.hemis.R
     expect(left.hemi).toBe('L')
@@ -105,7 +110,7 @@ describe('loadScene', () => {
     const files = good()
     files['labels/demo/demo-surf/R.labels.bin'] = int32le([1, 2, 1, 0])
     serve(files)
-    await expect(loadScene(atlas, 'inflated')).rejects.toThrow(/R labels: label 1 \(demo:L_1\) belongs to the L hemisphere/)
+    await expect(loadScene(atlas, 'inflated', catalog)).rejects.toThrow(/R labels: label 1 \(demo:L_1\) belongs to the L hemisphere/)
   })
 
   it('refuses a label file with one value too many or too few (off by one)', async () => {
@@ -113,7 +118,7 @@ describe('loadScene', () => {
       const files = good()
       files['labels/demo/demo-surf/L.labels.bin'] = int32le(labels)
       serve(files)
-      await expect(loadScene(atlas, 'inflated')).rejects.toThrow(/L labels: \d values but the L surface has 4 vertices/)
+      await expect(loadScene(atlas, 'inflated', catalog)).rejects.toThrow(/L labels: \d values but the L surface has 4 vertices/)
     }
   })
 
@@ -121,16 +126,84 @@ describe('loadScene', () => {
     const files = good()
     delete files['surfaces/demo-surf/R.inflated.glb']
     serve(files)
-    const error = await loadScene(atlas, 'inflated').catch((e: unknown) => e)
+    const error = await loadScene(atlas, 'inflated', catalog).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(DataError)
-    expect((error as Error).message).toMatch(/R.inflated.glb was not found/)
+    expect((error as Error).message).toMatch(/inflated surface of template demo-surf \(R\) is not in the data folder/)
   })
 
   it('refuses a file that is not a GLB', async () => {
     const files = good()
     files['surfaces/demo-surf/L.inflated.glb'] = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]).buffer
     serve(files)
-    await expect(loadScene(atlas, 'inflated')).rejects.toThrow(/not a readable GLB/)
+    await expect(loadScene(atlas, 'inflated', catalog)).rejects.toThrow(/not a readable GLB/)
+  })
+})
+
+describe('loadScene checks', () => {
+  it('refuses a catalog that disagrees with the label table', async () => {
+    serve(good())
+    const wrong: Catalog = { ...catalog, regions: catalog.regions.map((r, i) => (i === 1 ? { ...r, name: 'WRONG NAME' } : r)) }
+    await expect(loadScene(atlas, 'inflated', wrong)).rejects.toThrow(/disagree about demo:L_2/)
+  })
+
+  it('refuses midthickness meshes that are swapped between hemispheres', async () => {
+    const files = good()
+    files['surfaces/demo-surf/L.midthickness.glb'] = glb(10)
+    files['surfaces/demo-surf/R.midthickness.glb'] = glb(-10)
+    serve(files)
+    await expect(loadScene(atlas, 'midthickness', catalog)).rejects.toThrow(/wrong side/)
+  })
+
+  it('accepts midthickness meshes on the right sides, and does not check inflated ones', async () => {
+    const files = good()
+    files['surfaces/demo-surf/L.midthickness.glb'] = glb(-10)
+    files['surfaces/demo-surf/R.midthickness.glb'] = glb(10)
+    serve(files)
+    await expect(loadScene(atlas, 'midthickness', catalog)).resolves.toBeDefined()
+    const swapped = good()
+    swapped['surfaces/demo-surf/L.inflated.glb'] = glb(10)
+    serve(swapped)
+    await expect(loadScene(atlas, 'inflated', catalog)).resolves.toBeDefined()
+  })
+
+  it('says a surface the folder lacks is missing, without calling the data corrupt', async () => {
+    serve(good())
+    const error = await loadScene(atlas, 'veryinflated', catalog).catch((e: unknown) => e)
+    expect((error as Error).message).toBe('the veryinflated surface of template demo-surf (L) is not in the data folder')
+  })
+})
+
+describe('loadIndex', () => {
+  const manifest = { layout_version: 0, demo: true, complete: true }
+  const catalogJson = { layout_version: 0, atlases: [{ key: 'demo', name: 'D', kind: 'surface', template: 'demo-surf' }], regions: [] }
+
+  it('reads a complete folder', async () => {
+    serve({ 'build-manifest.json': manifest, 'catalog.json': catalogJson })
+    await expect(loadIndex()).resolves.toMatchObject({ manifest: { demo: true } })
+  })
+
+  it('treats nothing served (both files missing) as unavailable', async () => {
+    serve({})
+    await expect(loadIndex()).rejects.toBeInstanceOf(DataUnavailable)
+  })
+
+  it('treats one file served and the other missing as a data error', async () => {
+    serve({ 'catalog.json': catalogJson })
+    await expect(loadIndex()).rejects.toThrow(/build-manifest.json was not found, but catalog.json is served/)
+    serve({ 'build-manifest.json': manifest })
+    await expect(loadIndex()).rejects.toBeInstanceOf(DataError)
+  })
+
+  it('treats an incomplete or unsupported folder as a data error', async () => {
+    serve({ 'build-manifest.json': { ...manifest, complete: false }, 'catalog.json': catalogJson })
+    await expect(loadIndex()).rejects.toThrow(/incomplete/)
+    serve({ 'build-manifest.json': { ...manifest, layout_version: 5 }, 'catalog.json': catalogJson })
+    await expect(loadIndex()).rejects.toThrow(/layout_version/)
+  })
+
+  it('treats a catalog without a surface atlas as a data error', async () => {
+    serve({ 'build-manifest.json': manifest, 'catalog.json': { ...catalogJson, atlases: [] } })
+    await expect(loadIndex()).rejects.toThrow(/no surface atlas/)
   })
 })
 
@@ -138,6 +211,11 @@ describe('fetchJson', () => {
   it('treats an HTML page served in place of the file as no data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html><html></html>', { status: 200 })))
     await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataUnavailable)
+  })
+
+  it('treats corrupt JSON as a data error, not as no data', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"layout_version": 0,', { status: 200 })))
+    await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataError)
   })
 
   it('treats a network failure and a 404 as no data', async () => {

@@ -176,6 +176,6 @@ test('without a data folder the placeholder regions work and a notice says why',
 test('a dev server answering /data/ with its HTML page counts as no data', async ({ page }) => {
   await page.route(isDataUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
   await page.goto('/')
-  await expect(page.getByRole('status', { name: 'Data notice' })).toContainText('is not JSON')
+  await expect(page.getByRole('status', { name: 'Data notice' })).toContainText('HTML page, not data')
   await expect(page.getByPlaceholder('Search brain regions or functions...')).toBeVisible()
 })

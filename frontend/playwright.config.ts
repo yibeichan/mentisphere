@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
+import { addSecondAtlas } from './e2e/secondAtlas'
 
 // The e2e tests run against the synthetic demo dataset, built into a temporary folder
 // outside git. The config is loaded again in every worker, so the folder is built once
@@ -17,6 +18,7 @@ function demoDataFolder(): string {
   // build-demo needs an empty or new folder: give it a child of the fresh temporary one.
   const data = path.join(folder, 'data')
   execFileSync('uv', ['run', '--locked', '--directory', pipeline, 'menti-pipeline', 'build-demo', data], { stdio: 'inherit' })
+  addSecondAtlas(data)
   process.env.MENTI_E2E_DATA = data
   process.on('exit', () => fs.rmSync(folder, { recursive: true, force: true }))
   return data
@@ -31,6 +33,8 @@ export default defineConfig({
     timeout: 8_000,
   },
   fullyParallel: true,
+  // Pages render with software WebGL; more than two at once starve each other and time out.
+  workers: 2,
   reporter: [['list']],
   use: {
     baseURL: 'http://127.0.0.1:3000',

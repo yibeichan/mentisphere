@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Color } from 'three'
+import { BufferAttribute, Color, InterleavedBuffer, InterleavedBufferAttribute } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   applyHighlight,
+  checkHemisphereSide,
   chooseAtlas,
+  crossCheckCatalog,
   DataError,
   NEUTRAL_COLOR,
   nearestVertex,
@@ -124,10 +126,18 @@ describe('selectedIndices', () => {
 
 describe('nearestVertex', () => {
   it('returns the triangle corner closest to the hit point', () => {
-    const positions = [0, 0, 0, 10, 0, 0, 0, 10, 0, 50, 50, 50]
+    const positions = new BufferAttribute(new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0, 50, 50, 50]), 3)
     expect(nearestVertex(0, 1, 2, { x: 9, y: 1, z: 0 }, positions)).toBe(1)
     expect(nearestVertex(0, 1, 2, { x: 1, y: 8, z: 0 }, positions)).toBe(2)
     expect(nearestVertex(3, 1, 0, { x: 1, y: 1, z: 1 }, positions)).toBe(0)
+  })
+
+  it('reads interleaved positions (position and normal in one buffer) at the right vertex', () => {
+    // Stride 6: x y z nx ny nz per vertex. Reading the raw array as packed xyz would take normals as positions.
+    const data = new Float32Array([0, 0, 0, 0, 0, 1, 10, 0, 0, 0, 0, 1, 0, 10, 0, 0, 0, 1, 50, 50, 50, 0, 0, 1])
+    const interleaved = new InterleavedBufferAttribute(new InterleavedBuffer(data, 6), 3, 0)
+    expect(nearestVertex(2, 1, 3, { x: 50, y: 50, z: 50 }, interleaved)).toBe(3)
+    expect(nearestVertex(0, 1, 2, { x: 9, y: 1, z: 0 }, interleaved)).toBe(1)
   })
 })
 
@@ -150,7 +160,7 @@ describe('parseManifest and parseCatalog', () => {
 
   it('refuses an atlas key that is not safe in a URL path', () => {
     const bad = { layout_version: 0, atlases: [{ key: '../x', name: 'x', kind: 'surface', template: 't' }], regions: [] }
-    expect(() => parseCatalog(bad)).toThrow(/invalid key/)
+    expect(() => parseCatalog(bad)).toThrow(/key that is not valid/)
     const badTemplate = { layout_version: 0, atlases: [{ key: 'a', name: 'x', kind: 'surface', template: '../t' }], regions: [] }
     expect(() => parseCatalog(badTemplate)).toThrow(/invalid template/)
   })
@@ -170,5 +180,49 @@ describe('chooseAtlas', () => {
     expect(chooseAtlas(catalog, null)).toMatchObject({ atlas: { key: 'a' }, note: null })
     expect(chooseAtlas(catalog, 'zzz').note).toMatch(/zzz is not in this data folder/)
     expect(chooseAtlas(catalog, 'vol').note).toMatch(/volume atlas/)
+  })
+})
+
+describe('keys must be valid in a link', () => {
+  it('refuses an atlas key with a dot, and region ids the URL grammar would drop', () => {
+    const atlas = (key: string) => ({ key, name: 'x', kind: 'surface', template: 't' })
+    expect(() => parseCatalog({ layout_version: 0, atlases: [atlas('a.b')], regions: [] })).toThrow(/not valid in a link/)
+    const region = (label: string) => ({ id: `a:${label}`, atlas: 'a', label, index: 1, name: 'n', hemisphere: null })
+    for (const label of ['has space', '_lead', 'a,b', 'a:b']) {
+      expect(() => parseCatalog({ layout_version: 0, atlases: [atlas('a')], regions: [region(label)] }), label).toThrow(/not valid in a link/)
+    }
+    const row = { ...TABLE_JSON[0], label: 'has space', id: 'demo:has space' }
+    expect(() => parseTable([row], 'demo')).toThrow(/not valid in a link/)
+  })
+})
+
+describe('crossCheckCatalog', () => {
+  const regions: Catalog['regions'] = TABLE_JSON.map((row) => ({ id: row.id, atlas: 'demo', label: row.label, index: row.index, name: row.name, hemisphere: row.hemisphere as 'L' | 'R' }))
+  const catalog = (list: Catalog['regions']): Catalog => ({ atlases: [], regions: list })
+
+  it('accepts a catalog that matches the table, ignoring other atlases', () => {
+    const other = { id: 'x:a', atlas: 'x', label: 'a', index: 5, name: 'other', hemisphere: null }
+    expect(() => crossCheckCatalog(catalog([...regions, other]), 'demo', table)).not.toThrow()
+  })
+
+  it('refuses a different name, hemisphere or index', () => {
+    expect(() => crossCheckCatalog(catalog([{ ...regions[0], name: 'WRONG' }, ...regions.slice(1)]), 'demo', table)).toThrow(/disagree about demo:L_1/)
+    expect(() => crossCheckCatalog(catalog([{ ...regions[0], hemisphere: 'R' }, ...regions.slice(1)]), 'demo', table)).toThrow(/disagree/)
+    expect(() => crossCheckCatalog(catalog([{ ...regions[0], index: 77 }, ...regions.slice(1)]), 'demo', table)).toThrow(/disagree/)
+  })
+
+  it('refuses a region on one side only', () => {
+    expect(() => crossCheckCatalog(catalog(regions.slice(1)), 'demo', table)).toThrow(/table.json has demo:L_1, which is not in catalog.json/)
+    expect(() => crossCheckCatalog(catalog([...regions, { ...regions[0], id: 'demo:L_9', label: 'L_9' }]), 'demo', table)).toThrow(/catalog.json lists demo:L_9/)
+  })
+})
+
+describe('checkHemisphereSide', () => {
+  it('accepts left at negative x and right at positive x, and refuses the reverse', () => {
+    expect(() => checkHemisphereSide('L', -30, 'f')).not.toThrow()
+    expect(() => checkHemisphereSide('R', 30, 'f')).not.toThrow()
+    expect(() => checkHemisphereSide('L', 30, 'f')).toThrow(/wrong side/)
+    expect(() => checkHemisphereSide('R', -30, 'f')).toThrow(/wrong side/)
+    expect(() => checkHemisphereSide('R', 0, 'f')).toThrow(/wrong side/)
   })
 })

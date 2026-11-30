@@ -2,7 +2,8 @@
 import { useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { applyHighlight, HEMIS, nearestVertex, selectedIndices, type Hemi } from '@/data/surfaceData'
+import { applyHighlight, nearestVertex, selectedIndices, type Hemi } from '@/data/surfaceData'
+import { visibleHemis } from './viewDirection'
 import type { HemiScene, SurfaceScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
 
@@ -22,7 +23,7 @@ function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
     if (!event.face) return
-    const positions = data.geometry.getAttribute('position').array
+    const positions = data.geometry.getAttribute('position')
     // The mesh has no transform, so the world hit point is in vertex coordinates.
     const vertex = nearestVertex(event.face.a, event.face.b, event.face.c, event.point, positions)
     onPick(data.hemi, vertex)
@@ -39,6 +40,7 @@ function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
 function SurfaceBrain({ scene }: { scene: SurfaceScene }) {
   const ids = useBrainStore((state) => state.ids)
   const hemi = useBrainStore((state) => state.hemi)
+  const view = useBrainStore((state) => state.view)
   const selectAtlasRegion = useBrainStore((state) => state.selectAtlasRegion)
   const selected = useMemo(() => selectedIndices(ids, scene.table), [ids, scene.table])
 
@@ -50,7 +52,7 @@ function SurfaceBrain({ scene }: { scene: SurfaceScene }) {
 
   return (
     <group name={`atlas-${scene.atlas.key}`}>
-      {HEMIS.filter((h) => hemi === 'both' || (hemi === 'left' ? h === 'L' : h === 'R')).map((h) => (
+      {visibleHemis(view, hemi).map((h) => (
         <HemiMesh key={h} data={scene.hemis[h]} selected={selected} onPick={onPick} />
       ))}
     </group>

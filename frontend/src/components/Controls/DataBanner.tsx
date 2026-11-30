@@ -18,6 +18,11 @@ function DataBanner() {
 
   return (
     <div className="z-20">
+      {index.status === 'error' ? (
+        <div role="alert" className={`${box} border-b border-red-300 bg-red-50 text-red-950`}>
+          {`Not drawn: the data folder is served but cannot be used: ${index.message}. Fix or rebuild the folder (see docs/DATA.md).`}
+        </div>
+      ) : null}
       {index.status === 'unavailable' ? (
         <div role="status" aria-label="Data notice" className={`${box} border-b border-amber-300 bg-amber-50 text-amber-950`}>
           {`No data folder is available (${index.reason}), so the 12 placeholder regions are shown. To view real anatomy, build a data folder and start the app with MENTI_DATA set to it; see docs/DATA.md.`}
@@ -36,7 +41,7 @@ function DataBanner() {
       ) : null}
       {sceneError ? (
         <div role="alert" className={`${box} border-b border-red-300 bg-red-50 text-red-950`}>
-          {`Not drawn: ${sceneError}. The data may be corrupt; rebuild the data folder.`}
+          {`Not drawn: ${sceneError}.`}
         </div>
       ) : null}
       {loading ? (

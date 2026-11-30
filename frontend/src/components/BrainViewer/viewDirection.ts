@@ -3,9 +3,10 @@ import type { HemisphereChoice, ViewPreset } from '@/state/viewUrl'
 
 /**
  * Unit vector from the target toward the camera, in RAS space (x right, y anterior,
- * z superior). Lateral with both hemispheres looks from the right. Medial looks at the
- * left hemisphere's inner wall unless the right hemisphere alone is shown. Superior and
- * inferior tilt a hair so the z-up camera never looks exactly along its up vector.
+ * z superior). Lateral with both hemispheres looks from the right. Medial looks from the
+ * right at the left hemisphere's inner wall, or from the left at the right one's when only
+ * the right hemisphere is shown. Superior and inferior tilt a hair so the z-up camera never
+ * looks exactly along its up vector.
  */
 export function viewDirection(view: ViewPreset, hemi: HemisphereChoice): [number, number, number] {
   switch (view) {
@@ -22,4 +23,15 @@ export function viewDirection(view: ViewPreset, hemi: HemisphereChoice): [number
     case 'posterior':
       return [0, -1, 0]
   }
+}
+
+/**
+ * The hemispheres that are drawn. `hemi` picks them, except that a medial view with both
+ * shows only the hemisphere far from the camera (the left one, camera on the right) so the
+ * inner wall is not hidden behind the other hemisphere. The URL's `hemi` is left as set.
+ */
+export function visibleHemis(view: ViewPreset, hemi: HemisphereChoice): Array<'L' | 'R'> {
+  if (hemi === 'left') return ['L']
+  if (hemi === 'right') return ['R']
+  return view === 'medial' ? ['L'] : ['L', 'R']
 }

@@ -4,6 +4,7 @@
 // objects, so the checks that guard against wrong hemispheres and off-by-one
 // labels can be unit tested.
 import { Color } from 'three'
+import { isValidAtlasKey, isValidRegionId } from '@/state/viewUrl'
 
 export type Hemi = 'L' | 'R'
 export const HEMIS: readonly Hemi[] = ['L', 'R']
@@ -37,6 +38,7 @@ export interface CatalogRegion {
   id: string
   atlas: string
   label: string
+  index: number
   name: string
   hemisphere: Hemi | null
 }
@@ -111,7 +113,7 @@ export function parseCatalog(raw: unknown): Catalog {
   const atlases: CatalogAtlas[] = raw.atlases.map((entry, i) => {
     if (!isRecord(entry)) throw new DataError(`catalog.json: atlases[${i}] is not an object`)
     const { key, name, kind, template, space } = entry
-    if (!isPathKey(key)) throw new DataError(`catalog.json: atlases[${i}] has an invalid key`)
+    if (!isPathKey(key) || !isValidAtlasKey(key)) throw new DataError(`catalog.json: atlases[${i}] has a key that is not valid in a link (letters, digits, _ and -)`)
     if (typeof name !== 'string') throw new DataError(`catalog.json: atlas ${key} has no name`)
     if (kind !== 'surface' && kind !== 'volume') throw new DataError(`catalog.json: atlas ${key} has an invalid kind`)
     const tpl = stringOrNull(template, `atlas ${key} template`)
@@ -135,7 +137,10 @@ export function parseCatalog(raw: unknown): Catalog {
       throw new DataError(`catalog.json: regions[${i}] needs text id, atlas, label and name`)
     }
     if (id !== `${atlas}:${label}`) throw new DataError(`catalog.json: region id ${id} is not <atlas>:<label>`)
-    return { id, atlas, label, name, hemisphere: parseHemisphere(entry.hemisphere, `region ${id}`) }
+    if (!isValidRegionId(id)) throw new DataError(`catalog.json: region id ${id} is not valid in a link`)
+    const index = entry.index
+    if (typeof index !== 'number' || !Number.isInteger(index)) throw new DataError(`catalog.json: region ${id} needs an integer index`)
+    return { id, atlas, label, index, name, hemisphere: parseHemisphere(entry.hemisphere, `region ${id}`) }
   })
   return { atlases, regions }
 }
@@ -157,6 +162,7 @@ export function parseTable(raw: unknown, atlasKey: string): LabelTable {
     }
     if (typeof label !== 'string' || typeof name !== 'string') throw new DataError(`${where}: label and name must be text`)
     if (id !== `${atlasKey}:${label}`) throw new DataError(`${where}: id must be "${atlasKey}:${label}"`)
+    if (!isValidRegionId(id)) throw new DataError(`${where}: id ${id} is not valid in a link`)
     if (typeof color !== 'string' || !HEX_COLOR.test(color)) throw new DataError(`${where}: color must be #rrggbb`)
     const row: TableRow = { index, label, id, name, hemisphere: parseHemisphere(entry.hemisphere, where), color }
     if (byIndex.has(index)) throw new DataError(`${where}: duplicate index ${index}`)
@@ -260,20 +266,30 @@ export function selectedIndices(ids: readonly string[], table: LabelTable): Set<
   return out
 }
 
-/** The vertex of triangle (a, b, c) closest to `point`; positions is x,y,z per vertex. */
+/** Anything with per-vertex coordinate accessors: a BufferAttribute or an InterleavedBufferAttribute. */
+export interface PositionAccessor {
+  getX: (index: number) => number
+  getY: (index: number) => number
+  getZ: (index: number) => number
+}
+
+/**
+ * The vertex of triangle (a, b, c) closest to `point`. Coordinates are read through the
+ * accessors, which handle interleaved and normalized storage; reading a raw array would not.
+ */
 export function nearestVertex(
   a: number,
   b: number,
   c: number,
   point: { x: number; y: number; z: number },
-  positions: ArrayLike<number>,
+  positions: PositionAccessor,
 ): number {
   let best = a
   let bestDistance = Infinity
   for (const v of [a, b, c]) {
-    const dx = positions[v * 3] - point.x
-    const dy = positions[v * 3 + 1] - point.y
-    const dz = positions[v * 3 + 2] - point.z
+    const dx = positions.getX(v) - point.x
+    const dy = positions.getY(v) - point.y
+    const dz = positions.getZ(v) - point.z
     const distance = dx * dx + dy * dy + dz * dz
     if (distance < bestDistance) {
       best = v
@@ -281,6 +297,37 @@ export function nearestVertex(
     }
   }
   return best
+}
+
+/**
+ * Midthickness surfaces keep the left hemisphere at negative x and the right at positive x,
+ * so a mean x on the wrong side means the mesh files are swapped. Inflated surfaces are not
+ * checked: their placement is not fixed by convention.
+ */
+export function checkHemisphereSide(hemi: Hemi, meanX: number, where: string): void {
+  if (hemi === 'L' ? !(meanX < 0) : !(meanX > 0)) {
+    throw new DataError(`${where}: the ${hemi} midthickness surface has mean x ${meanX.toFixed(1)}, on the wrong side; the mesh files may be swapped`)
+  }
+}
+
+/**
+ * The catalog and the label table describe the same regions; the panel shows the table's, so a
+ * disagreement (different id set, index, name or hemisphere) is refused instead of shown.
+ */
+export function crossCheckCatalog(catalog: Catalog, atlasKey: string, table: LabelTable): void {
+  const regions = catalog.regions.filter((region) => region.atlas === atlasKey)
+  const seen = new Set<string>()
+  for (const region of regions) {
+    const row = table.byId.get(region.id)
+    if (!row) throw new DataError(`catalog.json lists ${region.id}, which is not in labels/${atlasKey}/table.json`)
+    if (row.label !== region.label || row.index !== region.index || row.name !== region.name || row.hemisphere !== region.hemisphere) {
+      throw new DataError(`catalog.json and labels/${atlasKey}/table.json disagree about ${region.id} (label, index, name or hemisphere)`)
+    }
+    seen.add(region.id)
+  }
+  for (const row of table.rows) {
+    if (!seen.has(row.id)) throw new DataError(`labels/${atlasKey}/table.json has ${row.id}, which is not in catalog.json`)
+  }
 }
 
 /** The surface atlas to draw: the requested one when the catalog lists it, else the first. */

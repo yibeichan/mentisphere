@@ -57,8 +57,7 @@ test('shows the demo banner, the surface atlas switch and no placeholder search'
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('synthetic demo data')
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('docs/DATA.md')
   const atlas = page.getByRole('combobox', { name: 'Atlas' })
-  await expect(atlas.locator('option')).toHaveCount(1)
-  await expect(atlas.locator('option')).toHaveText(/Demo|demo/i)
+  await expect(atlas.locator('option')).toHaveText(['Demo parcellation (synthetic)', 'Second demo parcellation (synthetic)'])
   await expect(page.getByRole('status', { name: 'Data notice' })).toHaveCount(0)
   await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
   await waitForSurface(page)
@@ -128,8 +127,8 @@ test('atlas, surface, hemisphere and view controls update the URL and survive a 
   expect(params.get('hemi')).toBe('left')
   expect(params.get('view')).toBe('medial')
 
-  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo')
-  await expect.poll(() => new URL(page.url()).searchParams.get('atlas')).toBe('demo')
+  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo2')
+  await expect.poll(() => new URL(page.url()).searchParams.get('atlas')).toBe('demo2')
 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Midthickness' })).toHaveAttribute('aria-pressed', 'true')
@@ -174,4 +173,102 @@ test('the right hemisphere labels served as the left ones are refused', async ({
   await page.goto(LEFT)
 
   await expect(page.getByRole('alert')).toContainText('belongs to the R hemisphere')
+})
+
+test('switching atlas keeps the other atlas ids and each atlas colors its own regions', async ({ page }) => {
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await waitForSurface(page)
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  const first = await pixelUpRight(page)
+
+  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo2')
+  await expect.poll(() => new URL(page.url()).searchParams.get('atlas')).toBe('demo2')
+  await expect(page.locator('aside')).toContainText('1 highlighted id(s) belong to other atlases')
+  await clickUpRight(page)
+  await expect(page.getByRole('heading', { name: 'Second demo parcel R_8' })).toBeVisible()
+  await expect(page.locator('aside code')).toHaveText('demo2:R_8')
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_8,demo2:R_8')
+  // Same label array, rotated colors: the pixel is a different color in the second atlas.
+  await expect.poll(async () => (await pixelUpRight(page)).join()).not.toBe(first.join())
+
+  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo')
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  await expect.poll(async () => (await pixelUpRight(page)).join()).toBe(first.join())
+})
+
+test('a medial view with both hemispheres hides the near hemisphere and keeps hemi as chosen', async ({ page }) => {
+  await page.goto('/?v=1&atlas=demo&hemi=both&view=medial&surface=inflated')
+  await waitForSurface(page)
+  // From the right, with the right hemisphere hidden, up-right is the left hemisphere's medial wall: octant 7, label 8.
+  await clickUpRight(page)
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (L)' })).toBeVisible()
+  await expect(page.locator('aside code')).toHaveText('demo:L_8')
+  // `both` is the default, so it is absent from the URL; the button still says both hemispheres are chosen.
+  expect(new URL(page.url()).searchParams.get('hemi')).toBeNull()
+  await expect(page.getByRole('button', { name: 'Both' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the panel says when the selected region is on a hemisphere that is not drawn', async ({ page }) => {
+  await page.goto(`${LEFT}&ids=demo:R_8`)
+  await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toContainText('right hemisphere')
+  await page.goto('/?v=1&atlas=demo&hemi=both&view=medial&ids=demo:R_8')
+  await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toContainText('Choose RH or Both')
+  await page.goto('/?v=1&atlas=demo&hemi=both&view=lateral&ids=demo:R_8')
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toHaveCount(0)
+})
+
+test('an incomplete data folder is refused with an alert, not replaced by the placeholder regions', async ({ page }) => {
+  await page.route('**/data/build-manifest.json', async (route) => {
+    const response = await route.fetch()
+    const manifest = await response.json()
+    await route.fulfill({ response, json: { ...manifest, complete: false } })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('incomplete')
+  await expect(page.getByRole('alert')).toContainText('cannot be used')
+  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'Data notice' })).toHaveCount(0)
+})
+
+test('a catalog without its manifest is a data error, not "no data"', async ({ page }) => {
+  await page.route('**/data/build-manifest.json', (route) => route.fulfill({ status: 404, body: 'not found' }))
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('build-manifest.json was not found, but catalog.json is served')
+  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
+})
+
+test('a catalog that disagrees with the label table is refused', async ({ page }) => {
+  await page.route('**/data/catalog.json', async (route) => {
+    const response = await route.fetch()
+    const catalog = await response.json()
+    catalog.regions[1].name = 'WRONG NAME from catalog'
+    await route.fulfill({ response, json: catalog })
+  })
+  await page.goto(LEFT)
+  await expect(page.getByRole('alert')).toContainText('disagree about')
+})
+
+test('a surface the folder lacks is reported as missing, not as corrupt data', async ({ page }) => {
+  await page.goto('/?v=1&atlas=demo&surface=veryinflated')
+  await expect(page.getByRole('alert')).toContainText('the veryinflated surface of template demo-surf (L) is not in the data folder')
+  await expect(page.getByRole('alert')).not.toContainText('rebuild')
+})
+
+test('midthickness meshes served for the wrong hemisphere are refused', async ({ page }) => {
+  await page.route('**/data/surfaces/demo-surf/L.midthickness.glb', async (route) => {
+    const response = await route.fetch({ url: new URL('/data/surfaces/demo-surf/R.midthickness.glb', page.url()).toString() })
+    await route.fulfill({ response, body: await response.body() })
+  })
+  await page.goto('/?v=1&atlas=demo&surface=midthickness')
+  await expect(page.getByRole('alert')).toContainText('wrong side')
+})
+
+test('a blocked clipboard is reported next to the copy button', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('blocked')) }, configurable: true })
+  })
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await page.getByRole('button', { name: 'Copy' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Copying failed' })).toBeVisible()
 })

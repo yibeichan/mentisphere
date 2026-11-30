@@ -100,19 +100,42 @@ export function dataMiddleware(root: string | null): Connect.NextHandleFunction 
   }
 }
 
-/** Reads MENTI_DATA once; with it unset or empty every /data/ request is a 404. */
+/**
+ * The folder to serve and a one-line description for the dev server log. A relative path is
+ * taken from the repository root (not from wherever npm happened to start), an unset value,
+ * a missing folder or a non-folder serves nothing.
+ */
+export function describeRoot(configured: string, repoRoot: string): { root: string | null; message: string } {
+  if (!configured) return { root: null, message: 'MENTI_DATA is not set: /data/ answers 404 and the app shows its placeholder regions' }
+  const root = path.resolve(repoRoot, configured)
+  let isDirectory = false
+  try {
+    isDirectory = fs.statSync(root).isDirectory()
+  } catch {
+    // not there
+  }
+  if (!isDirectory) return { root: null, message: `MENTI_DATA=${configured} resolves to ${root}, which is not a folder: /data/ answers 404` }
+  return { root, message: `serving /data/ from ${root}` }
+}
+
+/** Reads MENTI_DATA when the server starts; with it unset or unusable every /data/ request is a 404. */
 export function mentiData(options: { root?: string | null } = {}): Plugin {
-  const configured = options.root !== undefined ? options.root : (process.env.MENTI_DATA ?? '')
-  const root = configured ? path.resolve(configured) : null
-  const handler = dataMiddleware(root)
+  let current: string | null = options.root !== undefined && options.root !== null ? path.resolve(options.root) : null
+  const serve: Connect.NextHandleFunction = (req, res, next) => dataMiddleware(current)(req, res, next)
   return {
     name: 'menti-data',
+    configResolved(config) {
+      if (options.root !== undefined) return
+      const { root, message } = describeRoot(process.env.MENTI_DATA ?? '', path.resolve(config.root, '..'))
+      current = root
+      if (config.command === 'serve') config.logger.info(`  menti-data: ${message}`)
+    },
     configureServer(server) {
       // Registered directly (not after the internals) so the SPA fallback never answers /data/.
-      server.middlewares.use(handler)
+      server.middlewares.use(serve)
     },
     configurePreviewServer(server) {
-      server.middlewares.use(handler)
+      server.middlewares.use(serve)
     },
   }
 }

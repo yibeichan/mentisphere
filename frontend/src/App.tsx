@@ -18,7 +18,7 @@ import { useDataStore } from './data/dataStore'
 import { useSurfaceSource } from './data/useSurfaceSource'
 import { useBrainStore } from './store/brainStore'
 
-type Mode = 'loading' | 'surface' | 'proxy'
+type Mode = 'loading' | 'surface' | 'proxy' | 'error'
 
 function App() {
   const panelMode = useBrainStore((state) => state.panelMode)
@@ -30,7 +30,7 @@ function App() {
     void useDataStore.getState().loadIndex()
   }, [])
 
-  const mode: Mode = indexStatus === 'loading' ? 'loading' : indexStatus === 'ready' ? 'surface' : 'proxy'
+  const mode: Mode = indexStatus === 'loading' ? 'loading' : indexStatus === 'ready' ? 'surface' : indexStatus === 'error' ? 'error' : 'proxy'
 
   return (
     <div className="w-full h-screen flex bg-slate-100 text-slate-950">
@@ -65,7 +65,7 @@ function App() {
           </Canvas>
         </div>
       </main>
-      {mode === 'surface' ? <SurfaceInfoPanel /> : panelMode === 'learn' ? <InfoPanel /> : <QuizPanel />}
+      {mode === 'error' ? null : mode === 'surface' ? <SurfaceInfoPanel /> : panelMode === 'learn' ? <InfoPanel /> : <QuizPanel />}
     </div>
   )
 }

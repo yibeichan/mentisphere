@@ -7,6 +7,7 @@ import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
 import SurfaceBrain from './SurfaceBrain'
 import SurfaceCamera from './SurfaceCamera'
+import { visibleHemis } from './viewDirection'
 
 /** The loaded atlas on its surface, with a camera framed on the hemispheres being shown. */
 function SurfaceStage() {
@@ -20,10 +21,8 @@ function SurfaceStage() {
 
   const bounds = useMemo(() => {
     if (!scene) return []
-    return (['L', 'R'] as const)
-      .filter((h) => hemi === 'both' || (hemi === 'left' ? h === 'L' : h === 'R'))
-      .map((h) => scene.hemis[h].bounds)
-  }, [scene, hemi])
+    return visibleHemis(view, hemi).map((h) => scene.hemis[h].bounds)
+  }, [scene, view, hemi])
 
   // A light that follows the camera keeps every view lit, whichever side it looks from.
   const headlight = useRef<DirectionalLight>(null)

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { dataMiddleware, layoutRelativePath, resolveDataFile } from './mentiDataPlugin'
+import { dataMiddleware, describeRoot, layoutRelativePath, resolveDataFile } from './mentiDataPlugin'
 
 let tmp: string
 let root: string
@@ -175,5 +175,28 @@ describe('data middleware over HTTP', () => {
     })
     await new Promise<void>((resolve) => bare.close(() => resolve()))
     expect(status).toBe(404)
+  })
+})
+
+describe('describeRoot', () => {
+  it('says so when MENTI_DATA is not set', () => {
+    expect(describeRoot('', tmp)).toEqual({ root: null, message: expect.stringContaining('MENTI_DATA is not set') })
+  })
+
+  it('takes a relative path from the repository root, not from the working directory', () => {
+    const result = describeRoot('data', tmp)
+    expect(result.root).toBe(root)
+    expect(result.message).toContain(root)
+  })
+
+  it('keeps an absolute path', () => {
+    expect(describeRoot(root, '/somewhere/else').root).toBe(root)
+  })
+
+  it('serves nothing and says why for a missing folder or a file', () => {
+    const missing = describeRoot('nope', tmp)
+    expect(missing.root).toBeNull()
+    expect(missing.message).toContain('not a folder')
+    expect(describeRoot(path.join(root, 'catalog.json'), tmp).root).toBeNull()
   })
 })
