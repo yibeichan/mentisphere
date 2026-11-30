@@ -5,6 +5,7 @@ version = "0.1.0"
 description = "Data pipeline for MentiSphere: license-gated source manifest and build checks"
 requires-python = ">=3.12"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "pydantic>=2.4,<3",
     "pyyaml>=6,<7",

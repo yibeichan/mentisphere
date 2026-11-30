@@ -1,8 +1,6 @@
 MentiSphere
 Copyright 2026 Yibei Chen
 
-This product includes software developed by Yibei Chen.
-
-Versions before the Apache-2.0 relicense (commit efe0053 and earlier) were released under the MIT License.
+Commits up to efe0053 were made available under the MIT License.
 
 Third-party atlas and surface data are not part of this repository. Each source carries its own license and citation, listed in pipeline/sources.yaml.
