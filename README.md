@@ -133,4 +133,6 @@ Please report suspected vulnerabilities privately. See [SECURITY.md](SECURITY.md
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Releases and commits before this change were released under the MIT License.
+
+Atlas and surface data are not covered by this license; see [docs/DATA.md](docs/DATA.md).
