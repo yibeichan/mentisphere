@@ -48,6 +48,9 @@ jobs:
       - name: Lint
         run: npm run lint --workspace=frontend
 
+      - name: Unit tests
+        run: npm run test:unit --workspace=frontend
+
       - name: Build
         run: npm run build --workspace=frontend
 

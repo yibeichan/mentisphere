@@ -74,3 +74,28 @@ test('view and camera controls are available', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Left' })).toHaveClass(/bg-sky-700/)
   await expectCanvasHasRendered(page)
 })
+
+test('loading a URL with view state sets the UI', async ({ page }) => {
+  await page.goto('/?v=1&ids=proxy:hippocampus&view=posterior')
+
+  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveClass(/bg-sky-700/)
+})
+
+test('interaction updates the URL without adding history entries', async ({ page }) => {
+  await page.goto('/')
+  const historyLength = await page.evaluate(() => window.history.length)
+
+  await page.getByRole('button', { name: 'Top' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('superior')
+
+  await page.getByPlaceholder('Search brain regions or functions...').fill('memory')
+  await page.getByRole('button', { name: /Hippocampus/ }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus')
+
+  expect(await page.evaluate(() => window.history.length)).toBe(historyLength)
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Top' })).toHaveClass(/bg-sky-700/)
+})

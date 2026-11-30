@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { brainRegions, regionById } from '@/data/regions'
+import { decodeViewState, type HemisphereChoice, type Surface, type UrlError, type ViewPreset } from '@/state/viewUrl'
+import { presetToView, proxyIdToUrlId, urlIdToProxyId, viewToPreset } from '@/state/viewMapping'
 import type { BrainRegion, BrainViewMode, CameraPreset, CameraPresetId, PanelMode, QuizFeedback } from '@/types/brain'
 
 export const DEFAULT_CAMERA_TARGET: [number, number, number] = [0, -4, -4]
@@ -15,7 +17,15 @@ export const cameraPresets: CameraPreset[] = [
 
 const quizRegionIds = ['hippocampus', 'amygdala', 'thalamus', 'basal-ganglia', 'insula', 'cerebellum']
 
-interface BrainState {
+export interface BrainState {
+  atlas: string | null
+  ids: string[]
+  surface: Surface
+  view: ViewPreset
+  hemi: HemisphereChoice
+  overlay: string | null
+  opacity: number
+  urlErrors: UrlError[]
   regions: BrainRegion[]
   selectedRegionId: string | null
   hoveredRegionId: string | null
@@ -39,32 +49,51 @@ interface BrainState {
   resetQuiz: () => void
 }
 
+const initialUrl = decodeViewState(typeof window === 'undefined' ? '' : window.location.search)
+const initialProxyId = initialUrl.state.ids.map(urlIdToProxyId).find((id) => id !== null && regionById.has(id)) ?? null
+const initialRegion = initialProxyId ? (regionById.get(initialProxyId) ?? null) : null
+
+// Keeps ids from other atlases and replaces the proxy-region id with the current selection.
+function idsWithSelection(ids: string[], selectedRegionId: string | null): string[] {
+  const others = ids.filter((id) => urlIdToProxyId(id) === null)
+  return selectedRegionId ? [...others, proxyIdToUrlId(selectedRegionId)] : others
+}
+
 export const useBrainStore = create<BrainState>((set) => ({
+  atlas: initialUrl.state.atlas,
+  ids: initialUrl.state.ids,
+  surface: initialUrl.state.surface,
+  view: initialUrl.state.view,
+  hemi: initialUrl.state.hemi,
+  overlay: initialUrl.state.overlay,
+  opacity: initialUrl.state.opacity,
+  urlErrors: initialUrl.errors,
   regions: brainRegions,
-  selectedRegionId: null,
+  selectedRegionId: initialProxyId,
   hoveredRegionId: null,
   searchQuery: '',
   viewMode: 'both',
-  cameraPresetId: 'free',
-  cameraTarget: DEFAULT_CAMERA_TARGET,
+  cameraPresetId: viewToPreset(initialUrl.state.view, initialUrl.state.hemi),
+  cameraTarget: initialRegion ? initialRegion.position : DEFAULT_CAMERA_TARGET,
   panelMode: 'learn',
   quizTargetRegionId: quizRegionIds[0],
   quizAnsweredCount: 0,
   quizCorrectCount: 0,
   quizFeedback: null,
   setSelectedRegionId: (selectedRegionId) =>
-    set(() => {
+    set((state) => {
       const selectedRegion = getRegion(selectedRegionId)
 
       return {
         selectedRegionId,
+        ids: idsWithSelection(state.ids, selectedRegionId),
         cameraTarget: selectedRegion ? selectedRegion.position : DEFAULT_CAMERA_TARGET,
       }
     }),
   setHoveredRegionId: (hoveredRegionId) => set({ hoveredRegionId }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setViewMode: (viewMode) => set({ viewMode }),
-  setCameraPresetId: (cameraPresetId) => set({ cameraPresetId }),
+  setCameraPresetId: (cameraPresetId) => set({ cameraPresetId, ...presetToView(cameraPresetId) }),
   setPanelMode: (panelMode) =>
     // Quiz targets span every category, so force the full view to keep them clickable
     // regardless of the surface/deep filter the user last picked.
@@ -80,6 +109,7 @@ export const useBrainStore = create<BrainState>((set) => ({
 
       return {
         selectedRegionId,
+        ids: idsWithSelection(state.ids, selectedRegionId),
         cameraTarget: selectedRegion ? selectedRegion.position : state.cameraTarget,
         quizAnsweredCount: state.quizAnsweredCount + 1,
         quizCorrectCount: state.quizCorrectCount + (isCorrect ? 1 : 0),
@@ -99,18 +129,20 @@ export const useBrainStore = create<BrainState>((set) => ({
         quizTargetRegionId: quizRegionIds[nextIndex],
         quizFeedback: null,
         selectedRegionId: null,
+        ids: idsWithSelection(state.ids, null),
         cameraTarget: DEFAULT_CAMERA_TARGET,
       }
     }),
   resetQuiz: () =>
-    set({
+    set((state) => ({
+      ids: idsWithSelection(state.ids, null),
       quizTargetRegionId: quizRegionIds[0],
       quizAnsweredCount: 0,
       quizCorrectCount: 0,
       quizFeedback: null,
       selectedRegionId: null,
       cameraTarget: DEFAULT_CAMERA_TARGET,
-    }),
+    })),
 }))
 
 export function getRegion(regionId: string | null): BrainRegion | null {
