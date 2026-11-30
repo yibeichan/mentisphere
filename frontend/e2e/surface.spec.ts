@@ -184,12 +184,12 @@ test('switching atlas keeps the other atlas ids and each atlas colors its own re
   await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo2')
   await expect.poll(() => new URL(page.url()).searchParams.get('atlas')).toBe('demo2')
   await expect(page.locator('aside')).toContainText('1 highlighted id(s) belong to other atlases')
+  // Click only once the second atlas is drawn: same label array, rotated colors, so the pixel changes.
+  await expect.poll(async () => (await pixelUpRight(page)).join()).not.toBe(first.join())
   await clickUpRight(page)
   await expect(page.getByRole('heading', { name: 'Second demo parcel R_8' })).toBeVisible()
   await expect(page.locator('aside code')).toHaveText('demo2:R_8')
   await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_8,demo2:R_8')
-  // Same label array, rotated colors: the pixel is a different color in the second atlas.
-  await expect.poll(async () => (await pixelUpRight(page)).join()).not.toBe(first.join())
 
   await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo')
   await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
