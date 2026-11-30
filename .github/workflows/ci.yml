@@ -104,6 +104,10 @@ jobs:
         working-directory: pipeline
         run: uv run --locked pytest -v
 
+      - name: Test menti CLI
+        working-directory: menti
+        run: uv run --locked pytest -v
+
       - name: Check source manifest
         working-directory: pipeline
         run: uv run --locked menti-pipeline check-sources sources.yaml
