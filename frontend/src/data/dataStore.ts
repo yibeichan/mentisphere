@@ -18,13 +18,15 @@ export type SceneState =
   | { status: 'idle' }
   | { status: 'loading'; key: string }
   | { status: 'ready'; key: string; scene: SurfaceScene }
-  | { status: 'error'; key: string; message: string }
+  | { status: 'error'; key: string; message: string; retryable: boolean }
 
 interface DataStore {
   index: IndexState
   scene: SceneState
   loadIndex: () => Promise<void>
   loadScene: (atlas: CatalogAtlas, surface: Surface) => Promise<void>
+  /** Loads a scene that failed again (after a network or server error). */
+  retryScene: (atlas: CatalogAtlas, surface: Surface) => Promise<void>
 }
 
 export const sceneKey = (atlas: string, surface: Surface) => `${atlas}|${surface}`
@@ -68,7 +70,19 @@ export const useDataStore = create<DataStore>((set, get) => ({
       set({ scene: { status: 'ready', key, scene } })
     } catch (error) {
       if (latestScene !== key) return
-      set({ scene: { status: 'error', key, message: error instanceof Error ? error.message : String(error) } })
+      set({
+        scene: {
+          status: 'error',
+          key,
+          message: error instanceof Error ? error.message : String(error),
+          retryable: error instanceof DataError && error.retryable,
+        },
+      })
     }
+  },
+  retryScene: async (atlas, surface) => {
+    const current = get().scene
+    if (current.status === 'error' && current.key === sceneKey(atlas.key, surface)) set({ scene: { status: 'idle' } })
+    await get().loadScene(atlas, surface)
   },
 }))

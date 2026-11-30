@@ -82,7 +82,9 @@ function SurfaceInfoPanel() {
             </dl>
             {hidden ? (
               <p role="status" aria-label="Hidden hemisphere" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950">
-                {`This region is on the ${HEMISPHERE_NAMES[hidden].toLowerCase()} hemisphere, which is not drawn in this view. Choose ${hidden === 'L' ? 'LH' : 'RH'} or Both to see it.`}
+                {hemi === 'both'
+                  ? `This region is on the ${HEMISPHERE_NAMES[hidden].toLowerCase()} hemisphere, which is hidden in the medial view so the other hemisphere's inner wall is visible. Choose ${hidden === 'L' ? 'LH' : 'RH'} or another view to see it.`
+                  : `This region is on the ${HEMISPHERE_NAMES[hidden].toLowerCase()} hemisphere, which is not drawn. Choose ${hidden === 'L' ? 'LH' : 'RH'} or Both to see it.`}
               </p>
             ) : null}
           </div>
@@ -90,6 +92,8 @@ function SurfaceInfoPanel() {
           <div className="rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
             {`${id} is not a region of this atlas.`}
           </div>
+        ) : sceneState.status === 'error' ? (
+          <p className="text-sm text-slate-600">{`${id} cannot be shown until the surface has loaded.`}</p>
         ) : (
           <p className="text-sm text-slate-600">Loading region...</p>
         )

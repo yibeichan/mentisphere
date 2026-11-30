@@ -17,6 +17,7 @@ vi.mock('./loadScene', () => ({
 }))
 
 const { useDataStore } = await import('./dataStore')
+const { DataError } = await import('./surfaceData')
 
 const atlas = (key: string): CatalogAtlas => ({ key, name: key, kind: 'surface', template: 't', space: 's', citation: null, license: null })
 const scene = (tag: string) => ({ tag }) as unknown as SurfaceScene
@@ -79,5 +80,25 @@ describe('data store scene loading', () => {
     expect(state).toMatchObject({ status: 'ready', key: 'a|inflated' })
     expect((state as unknown as { scene: { tag: string } }).scene.tag).toBe('A2')
     expect(disposed.sort()).toEqual(['A1', 'B'])
+  })
+
+  it('marks a retryable failure and loads again on retry', async () => {
+    const first = useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    loads[0].reject(new DataError('could not load /data/x (network error)', true))
+    await first
+    expect(useDataStore.getState().scene).toMatchObject({ status: 'error', retryable: true })
+
+    const retry = useDataStore.getState().retryScene(atlas('a'), 'inflated')
+    expect(loads).toHaveLength(2)
+    loads[1].resolve(scene('A'))
+    await retry
+    expect(useDataStore.getState().scene).toMatchObject({ status: 'ready', key: 'a|inflated' })
+  })
+
+  it('does not mark a data error as retryable', async () => {
+    const first = useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    loads[0].reject(new DataError('the labels are wrong'))
+    await first
+    expect(useDataStore.getState().scene).toMatchObject({ status: 'error', retryable: false })
   })
 })

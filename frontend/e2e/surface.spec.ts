@@ -212,7 +212,7 @@ test('the panel says when the selected region is on a hemisphere that is not dra
   await page.goto(`${LEFT}&ids=demo:R_8`)
   await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toContainText('right hemisphere')
   await page.goto('/?v=1&atlas=demo&hemi=both&view=medial&ids=demo:R_8')
-  await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toContainText('Choose RH or Both')
+  await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toContainText('hidden in the medial view')
   await page.goto('/?v=1&atlas=demo&hemi=both&view=lateral&ids=demo:R_8')
   await expect(page.locator('aside code')).toHaveText('demo:R_8')
   await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toHaveCount(0)
@@ -271,4 +271,40 @@ test('a blocked clipboard is reported next to the copy button', async ({ page })
   await page.goto(`${RIGHT}&ids=demo:R_8`)
   await page.getByRole('button', { name: 'Copy' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Copying failed' })).toBeVisible()
+})
+
+test('in the medial view with both hemispheres the note does not suggest choosing Both', async ({ page }) => {
+  await page.goto('/?v=1&atlas=demo&hemi=both&view=medial&ids=demo:R_8')
+  const note = page.getByRole('status', { name: 'Hidden hemisphere' })
+  await expect(note).toContainText('Choose RH or another view')
+  await expect(note).not.toContainText('Choose RH or Both')
+})
+
+test('a network failure is reported as such, offers Retry, and the panel does not claim to be loading', async ({ page }) => {
+  const labels = '**/data/labels/demo/demo-surf/L.labels.bin'
+  await page.route(labels, (route) => route.abort('failed'))
+  await page.goto(`${LEFT}&ids=demo:L_2`)
+
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('network error')
+  await expect(alert).not.toContainText('not in the data folder')
+  await expect(page.locator('aside')).not.toContainText('Loading region')
+
+  await page.unroute(labels)
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Demo parcel 2 (L)' })).toBeVisible()
+})
+
+test('a missing file is not retryable and a server error is', async ({ page }) => {
+  await page.route('**/data/labels/demo/demo-surf/L.labels.bin', (route) => route.fulfill({ status: 404, body: 'not found' }))
+  await page.goto(LEFT)
+  await expect(page.getByRole('alert')).toContainText('not in the data folder')
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+
+  await page.unroute('**/data/labels/demo/demo-surf/L.labels.bin')
+  await page.route('**/data/labels/demo/demo-surf/R.labels.bin', (route) => route.fulfill({ status: 500, body: 'oops' }))
+  await page.goto(RIGHT)
+  await expect(page.getByRole('alert')).toContainText('HTTP 500')
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 })

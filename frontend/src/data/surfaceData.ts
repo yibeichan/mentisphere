@@ -13,8 +13,11 @@ export const SUPPORTED_LAYOUT_VERSION = 0
 
 /** Error for data that is missing, malformed or inconsistent; the message is shown to the user. */
 export class DataError extends Error {
-  constructor(message: string) {
+  /** True for a failure that may pass on a second try (network error, server error), not for bad or missing data. */
+  readonly retryable: boolean
+  constructor(message: string, retryable = false) {
     super(message)
+    this.retryable = retryable
     this.name = 'DataError'
   }
 }

@@ -34,7 +34,8 @@ export default defineConfig({
   },
   fullyParallel: true,
   // Pages render with software WebGL; more than two at once starve each other and time out.
-  workers: 2,
+  // On CI the 2-core runner keeps Playwright's default of one worker.
+  workers: process.env.CI ? 1 : 2,
   reporter: [['list']],
   use: {
     baseURL: 'http://127.0.0.1:3000',

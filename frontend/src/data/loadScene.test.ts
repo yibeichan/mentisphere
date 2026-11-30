@@ -173,6 +173,45 @@ describe('loadScene checks', () => {
   })
 })
 
+describe('fetch failures while loading a scene', () => {
+  it('reports a network failure as retryable and not as a missing file', async () => {
+    const files = good()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith('R.labels.bin')) throw new TypeError('offline')
+        const body = files[String(url).replace(/^\/data\//, '')]
+        return body instanceof ArrayBuffer ? new Response(body) : new Response(JSON.stringify(body))
+      }),
+    )
+    const error = (await loadScene(atlas, 'inflated', catalog).catch((e: unknown) => e)) as DataError
+    expect(error).toBeInstanceOf(DataError)
+    expect(error.retryable).toBe(true)
+    expect(error.message).toMatch(/network error/)
+    expect(error.message).not.toMatch(/not in the data folder/)
+  })
+
+  it('reports an HTTP error as retryable and a 404 as a missing file that is not', async () => {
+    const files = good()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith('L.labels.bin')) return new Response('oops', { status: 503 })
+        const body = files[String(url).replace(/^\/data\//, '')]
+        return body instanceof ArrayBuffer ? new Response(body) : new Response(JSON.stringify(body))
+      }),
+    )
+    const http = (await loadScene(atlas, 'inflated', catalog).catch((e: unknown) => e)) as DataError
+    expect(http.retryable).toBe(true)
+    expect(http.message).toMatch(/HTTP 503/)
+    delete files['labels/demo/demo-surf/L.labels.bin']
+    serve(files)
+    const missing = (await loadScene(atlas, 'inflated', catalog).catch((e: unknown) => e)) as DataError
+    expect(missing.retryable).toBe(false)
+    expect(missing.message).toMatch(/not in the data folder/)
+  })
+})
+
 describe('loadIndex', () => {
   const manifest = { layout_version: 0, demo: true, complete: true }
   const catalogJson = { layout_version: 0, atlases: [{ key: 'demo', name: 'D', kind: 'surface', template: 'demo-surf' }], regions: [] }

@@ -13,7 +13,8 @@ function DataBanner() {
   const source = useSurfaceSource()
 
   const current = source ? sceneKey(source.atlas.key, surface) : null
-  const sceneError = scene.status === 'error' && scene.key === current ? scene.message : null
+  const sceneFailure = scene.status === 'error' && scene.key === current ? scene : null
+  const sceneError = sceneFailure ? sceneFailure.message : null
   const loading = source !== null && (scene.status === 'loading' || scene.status === 'idle')
 
   return (
@@ -42,6 +43,15 @@ function DataBanner() {
       {sceneError ? (
         <div role="alert" className={`${box} border-b border-red-300 bg-red-50 text-red-950`}>
           {`Not drawn: ${sceneError}.`}
+          {sceneFailure?.retryable && source ? (
+            <button
+              type="button"
+              className="ml-3 rounded border border-red-400 bg-white px-2 py-0.5 text-xs hover:bg-red-100"
+              onClick={() => void useDataStore.getState().retryScene(source.atlas, surface)}
+            >
+              Retry
+            </button>
+          ) : null}
         </div>
       ) : null}
       {loading ? (

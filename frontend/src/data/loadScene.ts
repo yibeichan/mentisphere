@@ -41,8 +41,11 @@ export interface SurfaceScene {
 
 /** Raised when /data/ is not served at all (404, network failure, or an HTML fallback page). */
 export class DataUnavailable extends Error {
-  constructor(message: string) {
+  /** True when the request itself failed (offline, refused), as opposed to a 404 or an HTML page. */
+  readonly network: boolean
+  constructor(message: string, network = false) {
     super(message)
+    this.network = network
     this.name = 'DataUnavailable'
   }
 }
@@ -52,10 +55,10 @@ async function fetchRaw(path: string): Promise<Response> {
   try {
     response = await fetch(`${DATA_ROOT}${path}`, { cache: 'no-cache' })
   } catch {
-    throw new DataUnavailable(`could not reach ${DATA_ROOT}${path}`)
+    throw new DataUnavailable(`could not load ${DATA_ROOT}${path} (network error)`, true)
   }
   if (response.status === 404) throw new DataUnavailable(`${DATA_ROOT}${path} was not found`)
-  if (!response.ok) throw new DataError(`${DATA_ROOT}${path} returned HTTP ${response.status}`)
+  if (!response.ok) throw new DataError(`could not load ${DATA_ROOT}${path} (HTTP ${response.status})`, true)
   return response
 }
 
@@ -147,7 +150,8 @@ function parseGlb(buffer: ArrayBuffer, where: string): Promise<BufferGeometry> {
 /** Turns a 404 of a file the catalog promises into a data error with a plain message. */
 function missing(message: string): (error: unknown) => never {
   return (error) => {
-    throw error instanceof DataUnavailable ? new DataError(message) : error
+    if (error instanceof DataUnavailable) throw error.network ? new DataError(error.message, true) : new DataError(message)
+    throw error
   }
 }
 
