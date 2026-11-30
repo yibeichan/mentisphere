@@ -1,0 +1,464 @@
+# SPDX-License-Identifier: Apache-2.0
+"""`menti serve`: path handling, content types, headers and real listeners."""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import os
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import unquote
+
+import httpx
+import pytest
+
+from conftest import build_demo
+from menti.cli import main
+from menti.data import MentiError
+from menti.server import create_app, is_layout_path, serve
+
+SECRET = b"SECRET-OUTSIDE-THE-DATA-ROOT"
+LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+GLB = b"glTF" + b"\x02\x00\x00\x00" + b"\x00" * 8
+NII = gzip.compress(b"fake nifti bytes")
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> dict[str, Path]:
+    """Demo data folder with extra files, a fake dist, and files outside both."""
+    data = build_demo(tmp_path / "data")
+    (data / "surfaces/demo-surf/L.inflated.glb").write_bytes(GLB)
+    (data / "subcortex/demo-sub").mkdir(parents=True)
+    (data / "subcortex/demo-sub/V_2.glb").write_bytes(GLB)
+    (data / "volumes/demo-sub/demo.nii.gz").write_bytes(NII)
+    # Files that exist under the data root but are not layout paths.
+    (data / "secret.txt").write_bytes(SECRET)
+    (data / ".hidden.json").write_bytes(SECRET)
+    (data / "surfaces/demo-surf/notes.txt").write_bytes(SECRET)
+    (data / "labels/demo/extra.json").write_bytes(SECRET)
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside/secret.json").write_bytes(SECRET)
+    (tmp_path / "outside/R.inflated.glb").write_bytes(SECRET)
+    (tmp_path / "outside/labeldir").mkdir()
+    (tmp_path / "outside/labeldir/table.json").write_bytes(SECRET)
+    # Symlinks: out of the root, into the root, and a directory link.
+    (data / "surfaces/demo-surf/R.inflated.glb").symlink_to(tmp_path / "outside/R.inflated.glb")
+    (data / "surfaces/demo-surf/L.midthickness.glb").symlink_to(data / "surfaces/demo-surf/L.inflated.glb")
+    (data / "labels/linked").symlink_to(tmp_path / "outside/labeldir")
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>app</html>")
+    (dist / "assets/app.js").write_text("console.log(1)")
+    (dist / "assets/app.css").write_text("body{}")
+    (tmp_path / "dist-secret.txt").write_bytes(SECRET)
+    (dist / "leak.txt").symlink_to(tmp_path / "dist-secret.txt")
+    return {"data": data, "dist": dist, "root": tmp_path}
+
+
+@pytest.fixture
+def app(world):
+    return create_app(world["data"], world["dist"], LOOPBACK)
+
+
+def call(app, target: str, method: str = "GET", host: str | None = "127.0.0.1:8765",
+         extra_headers: dict[str, str] | None = None) -> tuple[int, dict[str, str], bytes]:
+    """Drive the ASGI app with a hand-built scope, decoding the path the way uvicorn does,
+    so encoded forms reach the app without an HTTP client normalizing them first."""
+    raw_path, _, query = target.partition("?")
+    headers = [(b"host", host.encode())] if host is not None else []
+    headers += [(k.lower().encode(), v.encode()) for k, v in (extra_headers or {}).items()]
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method,
+             "scheme": "http", "path": unquote(raw_path), "raw_path": raw_path.encode(),
+             "query_string": query.encode(), "root_path": "", "headers": headers,
+             "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8765)}
+    out: dict = {"status": None, "headers": {}, "body": b""}
+
+    sent_request = False
+
+    async def receive():
+        nonlocal sent_request
+        if not sent_request:
+            sent_request = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await asyncio.sleep(3600)  # a live client sends nothing more; the response task ends first
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            out["status"] = message["status"]
+            out["headers"] = {k.decode().lower(): v.decode() for k, v in message["headers"]}
+        elif message["type"] == "http.response.body":
+            out["body"] += message.get("body", b"")
+
+    asyncio.run(app(scope, receive, send))
+    return out["status"], out["headers"], out["body"]
+
+
+# --- served files: a positive control for each type -----------------------------------------
+
+SERVED = [
+    ("/data/catalog.json", "application/json"),
+    ("/data/build-manifest.json", "application/json"),
+    ("/data/surfaces/demo-surf/L.inflated.glb", "model/gltf-binary"),
+    ("/data/surfaces/demo-surf/L.midthickness.coords.bin", "application/octet-stream"),
+    ("/data/labels/demo/demo-surf/L.labels.bin", "application/octet-stream"),
+    ("/data/labels/demo/table.json", "application/json"),
+    ("/data/volumes/demo-sub/demo.nii.gz", "application/gzip"),
+    ("/data/subcortex/demo-sub/V_2.glb", "model/gltf-binary"),
+]
+
+
+@pytest.mark.parametrize("target,ctype", SERVED, ids=[s[0] for s in SERVED])
+def test_layout_file_served_unchanged(app, world, target, ctype):
+    status, headers, body = call(app, target)
+    assert status == 200
+    assert body == (world["data"] / target.removeprefix("/data/")).read_bytes() and body
+    assert headers["content-type"] == ctype
+    assert headers["x-content-type-options"] == "nosniff"
+    assert not any(k.startswith("access-control-") for k in headers)
+
+
+def test_head_returns_headers_without_body(app):
+    status, headers, body = call(app, "/data/catalog.json", method="HEAD")
+    assert status == 200 and body == b"" and headers["content-type"] == "application/json"
+
+
+FRONTEND = [
+    ("/", "text/html; charset=utf-8", b"<html>app</html>"),
+    ("/index.html", "text/html; charset=utf-8", b"<html>app</html>"),
+    ("/?v=1&atlas=demo&ids=demo:L_1", "text/html; charset=utf-8", b"<html>app</html>"),
+    ("/some/unknown/route", "text/html; charset=utf-8", b"<html>app</html>"),
+    ("/assets/app.js", "text/javascript; charset=utf-8", b"console.log(1)"),
+    ("/assets/app.css", "text/css; charset=utf-8", b"body{}"),
+]
+
+
+@pytest.mark.parametrize("target,ctype,body", FRONTEND, ids=[f[0] for f in FRONTEND])
+def test_frontend_served(app, target, ctype, body):
+    status, headers, got = call(app, target)
+    assert (status, got) == (200, body)
+    assert headers["content-type"] == ctype and headers["x-content-type-options"] == "nosniff"
+
+
+# --- rejected path forms ----------------------------------------------------------------
+
+REJECTED_DATA = [
+    # traversal, plain and encoded
+    "/data/../secret.txt", "/data/%2e%2e/secret.txt", "/data/%2E%2E/secret.txt", "/data/.%2e/secret.txt",
+    "/data/%2e%2e%2fsecret.txt", "/data/surfaces/../secret.txt",
+    "/data/surfaces/%2e%2e/%2e%2e/outside/secret.json", "/data/surfaces/demo-surf/..%2fL.inflated.glb",
+    "/data/surfaces/demo-surf/../demo-surf/L.inflated.glb", "/data/./catalog.json",
+    "/data/catalog.json/..", "/data/..%5ccatalog.json",
+    # backslashes
+    "/data/surfaces\\demo-surf\\L.inflated.glb", "/data/surfaces%5Cdemo-surf%5CL.inflated.glb",
+    "/data/..\\secret.txt", "/data/catalog.json\\",
+    # absolute paths and empty segments
+    "/data//etc/passwd", "/data/%2fetc/passwd", "/data//catalog.json",
+    "/data/surfaces//demo-surf/L.inflated.glb",
+    # NUL bytes
+    "/data/catalog.json%00", "/data/catalog.json%00.glb", "/data/%00/catalog.json",
+    # directories and listings
+    "/data", "/data/", "/data/surfaces", "/data/surfaces/", "/data/surfaces/demo-surf",
+    "/data/surfaces/demo-surf/", "/data/labels/demo/", "/data/volumes",
+    # inside the data root, not a layout path
+    "/data/secret.txt", "/data/.hidden.json", "/data/surfaces/demo-surf/notes.txt",
+    "/data/labels/demo/extra.json", "/data/labels/demo/demo-surf/L.labels.bin.bak",
+    "/data/surfaces/demo-surf/L.inflated.glb.txt", "/data/surfaces/demo-surf/X.inflated.glb",
+    "/data/surfaces/demo-surf/L.inflated.coords.bin.gz",
+    # case, trailing parts, wrong depth
+    "/data/Catalog.json", "/data/catalog.json/", "/data/catalog.json/extra", "/data/catalog.JSON",
+    "/data/surfaces/L.inflated.glb", "/data/labels/demo/demo-surf/extra/L.labels.bin",
+    # symlinks: out of the root, inside the root, and a directory link
+    "/data/surfaces/demo-surf/R.inflated.glb", "/data/surfaces/demo-surf/L.midthickness.glb",
+    "/data/labels/linked/table.json",
+    # missing layout files
+    "/data/surfaces/demo-surf/R.veryinflated.glb", "/data/volumes/nosuch/demo.nii.gz",
+    # unusual characters
+    "/data/catalog.json%20", "/data/cat%0aalog.json", "/data/surfaces/demo-surf/L.inflated.glb;x",
+    "/data/%e2%80%ae/catalog.json", "/data/" + "a" * 600,
+]
+
+
+@pytest.mark.parametrize("target", REJECTED_DATA)
+def test_rejected_data_path(app, target):
+    status, headers, body = call(app, target)
+    assert status == 404, (status, body[:60])
+    assert SECRET not in body
+    assert headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+def test_only_get_and_head(app, method):
+    status, headers, _ = call(app, "/data/catalog.json", method=method)
+    assert status == 405
+    assert not any(k.startswith("access-control-") for k in headers)
+
+
+REJECTED_FRONTEND = [
+    "/../dist-secret.txt", "/%2e%2e/dist-secret.txt", "/assets/../../dist-secret.txt",
+    "/assets/%2e%2e/%2e%2e/dist-secret.txt", "/assets/..%2f..%2fdist-secret.txt",
+    "/assets\\..\\..\\dist-secret.txt", "/assets/app.js%00", "/leak.txt",  # symlink out of dist
+    "/assets/missing.js", "/missing.png",
+    "/api/regions", "/api/", "/api",
+]
+
+
+@pytest.mark.parametrize("target", REJECTED_FRONTEND)
+def test_rejected_frontend_path(app, target):
+    status, _, body = call(app, target)
+    assert status == 404, (status, body[:60])
+    assert SECRET not in body
+
+
+def test_no_file_outside_layout_is_ever_served(app, world):
+    """Every file in the data folder: served exactly when it is a regular layout file."""
+    data = world["data"]
+    for p in sorted(data.rglob("*")):
+        rel = p.relative_to(data).as_posix()
+        status, _, body = call(app, f"/data/{rel}")
+        expect = p.is_file() and not p.is_symlink() and not any(
+            q.is_symlink() for q in p.parents if data in q.parents) and is_layout_path(rel)
+        assert (status == 200) == expect, rel
+        if status == 200:
+            assert body == p.read_bytes()
+
+
+# --- headers --------------------------------------------------------------------------------
+
+def test_no_cors_even_with_origin_header(app):
+    for target in ("/data/catalog.json", "/", "/data/secret.txt"):
+        _, headers, _ = call(app, target, extra_headers={"Origin": "http://evil.example"})
+        assert not any(k.startswith("access-control-") for k in headers)
+    status, headers, _ = call(app, "/data/catalog.json", method="OPTIONS",
+                              extra_headers={"Origin": "http://evil.example",
+                                             "Access-Control-Request-Method": "GET"})
+    assert status == 405 and not any(k.startswith("access-control-") for k in headers)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.1:8765", "localhost:8765", "LOCALHOST", "[::1]:8765"])
+def test_loopback_hosts_accepted(app, host):
+    assert call(app, "/data/catalog.json", host=host)[0] == 200
+
+
+@pytest.mark.parametrize("host", ["evil.example", "evil.example:8765", "127.0.0.1.evil.example", "0.0.0.0:8765",
+                                  "testserver", "", None, "localhost@evil.example", "[::2]:80"])
+def test_foreign_hosts_refused(app, host):
+    status, headers, body = call(app, "/data/catalog.json", host=host)
+    assert status == 421 and b"{" not in body
+    assert headers["x-content-type-options"] == "nosniff"
+
+
+def test_host_check_off_for_remote(world):
+    remote = create_app(world["data"], world["dist"], None)
+    assert call(remote, "/data/catalog.json", host="lab.example:8765")[0] == 200
+
+
+# --- refusing to start ----------------------------------------------------------------------
+
+def test_incomplete_data_folder_refused(world):
+    m = json.loads((world["data"] / "build-manifest.json").read_text())
+    m["complete"] = False
+    (world["data"] / "build-manifest.json").write_text(json.dumps(m))
+    with pytest.raises(MentiError, match="unfinished build"):
+        create_app(world["data"], world["dist"])
+
+
+@pytest.mark.parametrize("victim", ["build-manifest.json", "catalog.json"])
+def test_missing_or_invalid_data_files_refused(world, victim):
+    (world["data"] / victim).write_text("{not json")
+    with pytest.raises(MentiError):
+        create_app(world["data"], world["dist"])
+    (world["data"] / victim).unlink()
+    with pytest.raises(MentiError, match="missing file"):
+        create_app(world["data"], world["dist"])
+
+
+def test_layout_version_mismatch_refused(world):
+    m = json.loads((world["data"] / "build-manifest.json").read_text())
+    m["layout_version"] = 9
+    (world["data"] / "build-manifest.json").write_text(json.dumps(m))
+    with pytest.raises(MentiError, match="layout_version"):
+        create_app(world["data"], world["dist"])
+
+
+def test_frontend_without_index_refused(world, tmp_path):
+    empty = tmp_path / "empty-dist"
+    empty.mkdir()
+    with pytest.raises(MentiError, match="no built frontend"):
+        create_app(world["data"], empty)
+    with pytest.raises(MentiError, match="no built frontend"):
+        create_app(world["data"], tmp_path / "nosuch")
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.0.2.1", "example.org", "::", ""])
+def test_non_loopback_host_refused(world, host):
+    with pytest.raises(MentiError, match="--allow-remote"):
+        serve(world["data"], world["dist"], host=host, port=1)
+
+
+def test_cli_refuses_remote_host_and_incomplete_folder(world, capsys):
+    base = ["--data", str(world["data"]), "serve", "--frontend", str(world["dist"])]
+    assert main([*base, "--host", "0.0.0.0"]) == 2
+    assert "--allow-remote" in capsys.readouterr().err
+    m = json.loads((world["data"] / "build-manifest.json").read_text())
+    m["complete"] = False
+    (world["data"] / "build-manifest.json").write_text(json.dumps(m))
+    assert main(base) == 2
+    assert "unfinished build" in capsys.readouterr().err
+
+
+def test_allow_remote_warns_and_drops_host_check(world, monkeypatch, capsys):
+    import uvicorn
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(app=app, **kw))
+    serve(world["data"], world["dist"], host="0.0.0.0", port=9, allow_remote=True)
+    assert "without authentication" in capsys.readouterr().err
+    assert seen["host"] == "0.0.0.0"
+    assert call(seen["app"], "/data/catalog.json", host="lab.example")[0] == 200
+
+
+def test_default_binds_loopback(world, monkeypatch, capsys):
+    import uvicorn
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(app=app, **kw))
+    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"])]) == 0
+    assert seen["host"] == "127.0.0.1" and seen["port"] == 8765
+    assert "warning" not in capsys.readouterr().err
+    assert call(seen["app"], "/data/catalog.json", host="lab.example")[0] == 421
+
+
+def test_uds_path_that_is_a_file_refused(world, tmp_path):
+    f = tmp_path / "not-a-socket"
+    f.write_text("x")
+    with pytest.raises(MentiError, match="not a socket"):
+        serve(world["data"], world["dist"], uds=str(f))
+
+
+# --- real listeners -------------------------------------------------------------------------
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _start(world, *extra: str) -> subprocess.Popen:
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    return subprocess.Popen(
+        [sys.executable, "-m", "menti.cli", "--data", str(world["data"]), "serve",
+         "--frontend", str(world["dist"]), *extra],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+
+
+def _stop(proc: subprocess.Popen) -> str:
+    proc.terminate()
+    try:
+        _, err = proc.communicate(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        _, err = proc.communicate()
+    return err.decode()
+
+
+def _wait(get, proc: subprocess.Popen):
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise AssertionError(f"server exited early: {proc.stderr.read().decode()}")
+        try:
+            return get()
+        except (httpx.TransportError, OSError):
+            time.sleep(0.1)
+    raise AssertionError("server did not come up")
+
+
+def _raw_get(port: int, target: str) -> bytes:
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+        chunks = []
+        while chunk := s.recv(65536):
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def test_real_tcp_server(world):
+    port = _free_port()
+    proc = _start(world, "--port", str(port))
+    try:
+        url = f"http://127.0.0.1:{port}"
+        r = _wait(lambda: httpx.get(f"{url}/data/catalog.json"), proc)
+        assert r.status_code == 200 and r.headers["content-type"] == "application/json"
+        assert r.content == (world["data"] / "catalog.json").read_bytes()
+        assert r.headers["x-content-type-options"] == "nosniff"
+        glb = httpx.get(f"{url}/data/surfaces/demo-surf/L.inflated.glb")
+        assert glb.headers["content-type"] == "model/gltf-binary" and glb.content == GLB
+        assert httpx.get(f"{url}/?v=1&atlas=demo").text == "<html>app</html>"
+        # Raw requests, so the client does not normalize the path first.
+        for target in ("/data/%2e%2e/secret.txt", "/data/../secret.txt", "/data/surfaces/%2E%2E/catalog.json",
+                       "/data/catalog.json%00", "/data/surfaces\\demo-surf\\L.inflated.glb",
+                       "/data/secret.txt", "/data/surfaces/demo-surf/", "/%2e%2e/dist-secret.txt"):
+            reply = _raw_get(port, target)
+            assert reply.startswith(b"HTTP/1.1 404") or reply.startswith(b"HTTP/1.1 400"), (target, reply[:80])
+            assert SECRET not in reply
+        # A rebinding page carries its own Host header.
+        bad = httpx.get(f"{url}/data/catalog.json", headers={"Host": "evil.example"})
+        assert bad.status_code == 421
+    finally:
+        err = _stop(proc)
+    assert "Traceback" not in err
+
+
+def test_real_unix_socket_server(world):
+    sock_dir = tempfile.mkdtemp(prefix="menti-uds-")  # short path: UDS paths are limited to ~100 bytes
+    sock = os.path.join(sock_dir, "s.sock")
+    proc = _start(world, "--uds", sock)
+    try:
+        def get():
+            with httpx.Client(transport=httpx.HTTPTransport(uds=sock), base_url="http://localhost") as c:
+                return c.get("/data/labels/demo/demo-surf/L.labels.bin")
+        r = _wait(get, proc)
+        assert r.status_code == 200
+        assert r.content == (world["data"] / "labels/demo/demo-surf/L.labels.bin").read_bytes()
+        assert r.headers["content-type"] == "application/octet-stream"
+        assert stat.S_IMODE(os.stat(sock).st_mode) == 0o600
+        with httpx.Client(transport=httpx.HTTPTransport(uds=sock), base_url="http://localhost") as c:
+            assert c.get("/data/secret.txt").status_code == 404
+    finally:
+        _stop(proc)
+        shutil.rmtree(sock_dir, ignore_errors=True)
+
+
+def test_demo_built_by_the_pipeline_is_served(tmp_path):
+    """If the pipeline package is importable, serve its real demo build; else skip."""
+    demo_mod = pytest.importorskip("mentisphere_pipeline.demo")
+    out = tmp_path / "demo"
+    demo_mod.build_demo(out)
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html></html>")
+    app = create_app(out, dist, LOOPBACK)
+    for rel in demo_mod.expected_files():
+        status, _, body = call(app, f"/data/{rel}")
+        assert status == 200 and body == (out / rel).read_bytes(), rel
+
+
+def test_unix_socket_stale_replaced_live_refused():
+    from menti.server import _bind_unix_socket
+    d = tempfile.mkdtemp(prefix="menti-uds-")
+    path = os.path.join(d, "s.sock")
+    try:
+        first = _bind_unix_socket(path)
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        with pytest.raises(MentiError, match="in use"):
+            _bind_unix_socket(path)
+        first.close()  # the file stays behind, as after a crash
+        second = _bind_unix_socket(path)
+        second.close()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)

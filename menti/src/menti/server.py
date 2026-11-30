@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import socket
 import stat
 from pathlib import Path
 from typing import Any
@@ -181,7 +182,9 @@ def create_app(data_dir: Path, frontend_dir: Path, allowed_hosts: frozenset[str]
         return FileResponse(index, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
     routes = [
+        Route("/data", api_route, methods=["GET", "HEAD"]),
         Route("/data/{path:path}", data_route, methods=["GET", "HEAD"]),
+        Route("/api", api_route, methods=["GET", "HEAD"]),
         Route("/api/{path:path}", api_route, methods=["GET", "HEAD"]),
         Route("/{path:path}", front_route, methods=["GET", "HEAD"]),
     ]
@@ -194,6 +197,34 @@ def is_loopback(host: str) -> bool:
     return host.strip("[]").lower() in LOOPBACK_NAMES
 
 
+def _bind_unix_socket(path: str) -> socket.socket:
+    """Listening socket readable only by this user from the moment it exists (uvicorn would chmod 666)."""
+    if os.path.lexists(path):
+        if not stat.S_ISSOCK(os.lstat(path).st_mode):
+            raise MentiError(f"--uds path exists and is not a socket: {path}")
+        probe = socket.socket(socket.AF_UNIX)
+        try:
+            probe.connect(path)
+        except OSError:
+            os.unlink(path)  # stale socket of a dead server
+        else:
+            raise MentiError(f"--uds path is in use by a running server: {path}")
+        finally:
+            probe.close()
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old = os.umask(0o177)
+    try:
+        sock.bind(path)
+    except OSError as exc:
+        sock.close()
+        raise MentiError(f"cannot bind unix socket {path}: {exc}") from None
+    finally:
+        os.umask(old)
+    os.chmod(path, 0o600)
+    sock.listen(128)
+    return sock
+
+
 def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
           uds: str | None = None, allow_remote: bool = False) -> None:
     import sys
@@ -204,20 +235,22 @@ def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: in
         raise MentiError(
             f"refusing to listen on {host}: not a loopback address. The server has no login; "
             "pass --allow-remote only if you accept that anyone who can reach the port can read the data folder")
-    if uds is not None and Path(uds).exists() and not stat.S_ISSOCK(os.lstat(uds).st_mode):
-        raise MentiError(f"--uds path exists and is not a socket: {uds}")
     remote = uds is None and not is_loopback(host)
     app = create_app(data_dir, frontend_dir, None if remote else frozenset(LOOPBACK_NAMES))
     if remote:
         print(f"warning: listening on {host}:{port} without authentication; the data folder is readable "
               "by anyone who can reach this port", file=sys.stderr)
     if uds is not None:
+        sock = _bind_unix_socket(uds)
         print(f"menti: serving on unix socket {uds}", file=sys.stderr)
-        old = os.umask(0o177)  # socket readable only by this user
         try:
-            uvicorn.run(app, uds=uds, log_level="warning")
+            uvicorn.run(app, fd=sock.fileno(), log_level="warning")
         finally:
-            os.umask(old)
+            sock.close()
+            try:
+                os.unlink(uds)
+            except OSError:
+                pass
     else:
         shown = f"[{host}]" if ":" in host else host
         print(f"menti: serving on http://{shown}:{port}/", file=sys.stderr)
