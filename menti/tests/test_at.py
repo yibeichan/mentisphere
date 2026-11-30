@@ -162,3 +162,12 @@ def test_data_env_default_and_flag_override(demo, monkeypatch, tmp_path, capsys)
     assert main(["resolve", "L_1"]) == 0
     monkeypatch.setenv("MENTI_DATA", str(tmp_path / "nope"))
     assert main(["resolve", "L_1", "--data", str(demo)]) == 0
+
+
+def test_labeled_vertex_beyond_max_distance_is_not_a_label(demo):
+    _, r = at(demo, (-10, 10, 0))  # nearest vertex (-2,10,0) has label 2, 8 mm away
+    res = r["demo"]
+    assert res["status"] == "nearest" and res["label"] is None and res["in_range"] is False
+    assert res["nearest"]["id"] == "demo:L_2" and res["distance_mm"] == pytest.approx(8.0)
+    _, r = at(demo, (-10, 10, 0), max_distance=9.0)
+    assert r["demo"]["status"] == "label" and r["demo"]["label"]["id"] == "demo:L_2"
