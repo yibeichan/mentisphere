@@ -33,6 +33,15 @@ async function expectCanvasHasRendered(page: import('@playwright/test').Page) {
     .toBe(true)
 }
 
+// Matches /data/ at the site root only; Vite also serves source files under src/data/.
+const isDataUrl = (url: URL) => url.pathname.startsWith('/data/')
+
+// These tests cover the 12-region placeholder scene, which the app shows when /data/ is not served.
+// The data folder is hidden for them; surface.spec.ts covers the scene drawn from data.
+test.beforeEach(async ({ page }) => {
+  await page.route(isDataUrl, (route) => route.fulfill({ status: 404, body: 'not found' }))
+})
+
 test('loads the atlas and renders the 3D canvas', async ({ page }) => {
   await page.goto('/')
 
@@ -148,4 +157,25 @@ test('free preset keeps the URL view and back navigation re-reads the URL', asyn
   })
   await expect(page.getByRole('button', { name: 'Back' })).toHaveClass(/bg-sky-700/)
   expect(page.url()).toContain('view=posterior')
+})
+
+test('without a data folder the placeholder regions work and a notice says why', async ({ page }) => {
+  await page.goto('/')
+
+  const notice = page.getByRole('status', { name: 'Data notice' })
+  await expect(notice).toContainText('No data folder is available')
+  await expect(notice).toContainText('12 placeholder regions')
+  await expect(notice).toContainText('docs/DATA.md')
+  await expect(page.getByRole('status', { name: 'Demo data' })).toHaveCount(0)
+
+  await page.getByPlaceholder('Search brain regions or functions...').fill('memory')
+  await page.getByRole('button', { name: /Hippocampus/ }).click()
+  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
+})
+
+test('a dev server answering /data/ with its HTML page counts as no data', async ({ page }) => {
+  await page.route(isDataUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
+  await page.goto('/')
+  await expect(page.getByRole('status', { name: 'Data notice' })).toContainText('is not JSON')
+  await expect(page.getByPlaceholder('Search brain regions or functions...')).toBeVisible()
 })

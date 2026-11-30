@@ -104,3 +104,24 @@ uv run menti-pipeline build-demo <outdir>
 ```
 
 The output is deterministic: running the command twice gives byte-identical files on the same dependency versions (numpy and nibabel versions are recorded in `build-manifest.json`). The one value that changes is `created` in `build-manifest.json`. Pin it with `--created 2026-01-01T00:00:00Z` or the `MENTI_DEMO_CREATED` environment variable. Centroids and vertex and voxel counts in `catalog.json` are computed from the generated arrays. `build-demo` refuses a non-empty folder unless it already holds a demo build (`build-manifest.json` with `"demo": true`) and nothing else: any entry outside the set of paths it writes (a symbolic link counts as foreign) makes it refuse and list up to five of them. It never deletes files, so use a new folder when it refuses. It writes a provisional `build-manifest.json` with `"complete": false` first and the final one with `"complete": true` last, so an interrupted build is still recognised and can be rebuilt. `--created` and `MENTI_DEMO_CREATED` must be ISO 8601 timestamps with a timezone (for example `2026-01-01T00:00:00Z`); the manifest stores them in UTC as `YYYY-MM-DDTHH:MM:SSZ`. Naive times, date-only values and an empty value are errors. Write the output outside git; the data guard rejects `.glb`, `.bin` and `.nii.gz` files.
+
+## Viewing a data folder in the app
+
+The frontend draws the brain from a built data folder and fetches it only through relative `/data/<layout path>` URLs (see the layout above). Two servers provide that mapping: `menti serve`, and the development server of the frontend, which serves the folder named by `MENTI_DATA` and nothing else:
+
+```bash
+MENTI_DATA=/path/to/data-folder npm run dev
+```
+
+The same works with the demo dataset: build it into a new folder with `build-demo` (above) and point `MENTI_DATA` at it. The development server answers only the layout paths, read-only, with `404` for any other path, a path with `..`, `%`, a backslash or an empty segment, and a file that is a symbolic link out of the folder. With `MENTI_DATA` unset, every `/data/` request is a `404`.
+
+What the viewer does with the folder:
+
+- It reads `build-manifest.json` and `catalog.json`. When the manifest has `"demo": true`, a banner says the data is synthetic. A folder with `"complete": false`, a different `layout_version` or an unreadable file is not used.
+- It lists the surface atlases of the catalog in the atlas switch and colors both hemispheres by the selected atlas, with unlabeled vertices in neutral gray. The URL parameters `atlas`, `surface` (`midthickness` or `inflated`), `hemi`, `view` and `ids` select what is shown, as described in [URL_STATE.md](URL_STATE.md).
+- A click selects the region of the nearest vertex of the clicked triangle and sets `ids` to that region id (ids of other atlases stay). The selected region keeps its colors and the rest of the surface fades. The side panel shows the id, name, atlas, hemisphere, license and citation of the atlas.
+- It refuses to draw, with an error message, when a label file has a different number of values than the surface has vertices, when a label is not in `table.json`, or when a label belongs to the other hemisphere in `table.json`.
+- With a lateral view and both hemispheres shown, the camera looks from the right. A medial view looks from the left unless `hemi=right`, so use a single hemisphere to see its inner wall.
+- Volume atlases and subcortical meshes are not drawn yet.
+
+When `/data/` is not served, the viewer shows the 12 placeholder regions and a notice saying so.

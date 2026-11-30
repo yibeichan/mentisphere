@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure parsing, validation and coloring of the built data folder files
+// (layout: docs/DATA.md). Nothing here touches the network or three.js scene
+// objects, so the checks that guard against wrong hemispheres and off-by-one
+// labels can be unit tested.
+import { Color } from 'three'
+
+export type Hemi = 'L' | 'R'
+export const HEMIS: readonly Hemi[] = ['L', 'R']
+
+export const SUPPORTED_LAYOUT_VERSION = 0
+
+/** Error for data that is missing, malformed or inconsistent; the message is shown to the user. */
+export class DataError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DataError'
+  }
+}
+
+export interface BuildManifest {
+  demo: boolean
+  complete: boolean
+}
+
+export interface CatalogAtlas {
+  key: string
+  name: string
+  kind: 'surface' | 'volume'
+  template: string | null
+  space: string
+  citation: string | null
+  license: string | null
+}
+
+export interface CatalogRegion {
+  id: string
+  atlas: string
+  label: string
+  name: string
+  hemisphere: Hemi | null
+}
+
+export interface Catalog {
+  atlases: CatalogAtlas[]
+  regions: CatalogRegion[]
+}
+
+export interface TableRow {
+  index: number
+  label: string
+  id: string
+  name: string
+  hemisphere: Hemi | null
+  color: string
+}
+
+export interface LabelTable {
+  rows: TableRow[]
+  byIndex: Map<number, TableRow>
+  byId: Map<string, TableRow>
+}
+
+const PATH_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
+
+/** A key that is safe to put in a `/data/...` URL path. */
+export function isPathKey(value: unknown): value is string {
+  return typeof value === 'string' && PATH_KEY.test(value) && !value.includes('..')
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function stringOrNull(value: unknown, what: string): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') throw new DataError(`${what} must be text or null`)
+  return value
+}
+
+function parseHemisphere(value: unknown, what: string): Hemi | null {
+  if (value === null || value === undefined) return null
+  if (value === 'L' || value === 'R') return value
+  throw new DataError(`${what}: hemisphere must be "L", "R" or null`)
+}
+
+export function parseManifest(raw: unknown): BuildManifest {
+  if (!isRecord(raw)) throw new DataError('build-manifest.json is not an object')
+  if (raw.layout_version !== SUPPORTED_LAYOUT_VERSION) {
+    throw new DataError(
+      `build-manifest.json: unsupported layout_version ${JSON.stringify(raw.layout_version)} (this viewer reads ${SUPPORTED_LAYOUT_VERSION})`,
+    )
+  }
+  if (typeof raw.demo !== 'boolean') throw new DataError('build-manifest.json: "demo" must be true or false')
+  if (typeof raw.complete !== 'boolean') throw new DataError('build-manifest.json: "complete" must be true or false')
+  if (!raw.complete) {
+    throw new DataError('the data folder is incomplete (build-manifest.json says complete: false); rebuild it')
+  }
+  return { demo: raw.demo, complete: raw.complete }
+}
+
+export function parseCatalog(raw: unknown): Catalog {
+  if (!isRecord(raw)) throw new DataError('catalog.json is not an object')
+  if (raw.layout_version !== SUPPORTED_LAYOUT_VERSION) {
+    throw new DataError(`catalog.json: unsupported layout_version ${JSON.stringify(raw.layout_version)}`)
+  }
+  if (!Array.isArray(raw.atlases) || !Array.isArray(raw.regions)) {
+    throw new DataError('catalog.json needs "atlases" and "regions" lists')
+  }
+  const atlases: CatalogAtlas[] = raw.atlases.map((entry, i) => {
+    if (!isRecord(entry)) throw new DataError(`catalog.json: atlases[${i}] is not an object`)
+    const { key, name, kind, template, space } = entry
+    if (!isPathKey(key)) throw new DataError(`catalog.json: atlases[${i}] has an invalid key`)
+    if (typeof name !== 'string') throw new DataError(`catalog.json: atlas ${key} has no name`)
+    if (kind !== 'surface' && kind !== 'volume') throw new DataError(`catalog.json: atlas ${key} has an invalid kind`)
+    const tpl = stringOrNull(template, `atlas ${key} template`)
+    if (kind === 'surface' && !isPathKey(tpl)) {
+      throw new DataError(`catalog.json: surface atlas ${key} has an invalid template`)
+    }
+    return {
+      key,
+      name,
+      kind,
+      template: tpl,
+      space: typeof space === 'string' ? space : '',
+      citation: stringOrNull(entry.citation, `atlas ${key} citation`),
+      license: stringOrNull(entry.license, `atlas ${key} license`),
+    }
+  })
+  const regions: CatalogRegion[] = raw.regions.map((entry, i) => {
+    if (!isRecord(entry)) throw new DataError(`catalog.json: regions[${i}] is not an object`)
+    const { id, atlas, label, name } = entry
+    if (typeof id !== 'string' || typeof atlas !== 'string' || typeof label !== 'string' || typeof name !== 'string') {
+      throw new DataError(`catalog.json: regions[${i}] needs text id, atlas, label and name`)
+    }
+    if (id !== `${atlas}:${label}`) throw new DataError(`catalog.json: region id ${id} is not <atlas>:<label>`)
+    return { id, atlas, label, name, hemisphere: parseHemisphere(entry.hemisphere, `region ${id}`) }
+  })
+  return { atlases, regions }
+}
+
+export function surfaceAtlases(catalog: Catalog): CatalogAtlas[] {
+  return catalog.atlases.filter((atlas) => atlas.kind === 'surface' && atlas.template !== null)
+}
+
+export function parseTable(raw: unknown, atlasKey: string): LabelTable {
+  if (!Array.isArray(raw)) throw new DataError(`labels/${atlasKey}/table.json is not a list`)
+  const byIndex = new Map<number, TableRow>()
+  const byId = new Map<string, TableRow>()
+  const rows = raw.map((entry, i): TableRow => {
+    const where = `labels/${atlasKey}/table.json row ${i}`
+    if (!isRecord(entry)) throw new DataError(`${where} is not an object`)
+    const { index, label, id, name, color } = entry
+    if (typeof index !== 'number' || !Number.isInteger(index) || index === 0 || Math.abs(index) > 2 ** 31 - 1) {
+      throw new DataError(`${where}: index must be a nonzero 32-bit integer (0 means unlabeled)`)
+    }
+    if (typeof label !== 'string' || typeof name !== 'string') throw new DataError(`${where}: label and name must be text`)
+    if (id !== `${atlasKey}:${label}`) throw new DataError(`${where}: id must be "${atlasKey}:${label}"`)
+    if (typeof color !== 'string' || !HEX_COLOR.test(color)) throw new DataError(`${where}: color must be #rrggbb`)
+    const row: TableRow = { index, label, id, name, hemisphere: parseHemisphere(entry.hemisphere, where), color }
+    if (byIndex.has(index)) throw new DataError(`${where}: duplicate index ${index}`)
+    if (byId.has(id)) throw new DataError(`${where}: duplicate id ${id}`)
+    byIndex.set(index, row)
+    byId.set(id, row)
+    return row
+  })
+  return { rows, byIndex, byId }
+}
+
+/**
+ * Reads one hemisphere's label file (int32 little-endian, one value per vertex, 0 = unlabeled).
+ * Refuses a file whose length differs from the surface's vertex count, a label that is not in
+ * the table, and a label whose table hemisphere is the other one: any of these would show wrong
+ * colors without an error.
+ */
+export function parseLabels(buffer: ArrayBuffer, nVertices: number, hemi: Hemi, table: LabelTable): Int32Array {
+  if (buffer.byteLength % 4 !== 0) {
+    throw new DataError(`${hemi} labels: ${buffer.byteLength} bytes is not a whole number of int32 values`)
+  }
+  const count = buffer.byteLength / 4
+  if (count !== nVertices) {
+    throw new DataError(`${hemi} labels: ${count} values but the ${hemi} surface has ${nVertices} vertices`)
+  }
+  const view = new DataView(buffer)
+  const labels = new Int32Array(count)
+  const seen = new Set<number>()
+  for (let i = 0; i < count; i++) {
+    const value = view.getInt32(i * 4, true)
+    labels[i] = value
+    seen.add(value)
+  }
+  for (const value of seen) {
+    if (value === 0) continue
+    const row = table.byIndex.get(value)
+    if (!row) throw new DataError(`${hemi} labels: label ${value} is not in the atlas table`)
+    if (row.hemisphere !== null && row.hemisphere !== hemi) {
+      throw new DataError(`${hemi} labels: label ${value} (${row.id}) belongs to the ${row.hemisphere} hemisphere`)
+    }
+  }
+  return labels
+}
+
+export const NEUTRAL_COLOR = '#9aa1a9'
+const DIM_COLOR = '#d9dde2'
+const DIM_MIX = 0.65
+
+function linearRgb(hex: string): [number, number, number] {
+  const color = new Color(hex)
+  return [color.r, color.g, color.b]
+}
+
+/** Per-vertex colors from labels: the table color of each vertex's label, neutral gray for 0. */
+export function paintLabels(labels: Int32Array, table: LabelTable, out: Float32Array = new Float32Array(labels.length * 3)): Float32Array {
+  if (out.length !== labels.length * 3) throw new DataError('color array does not match the vertex count')
+  const neutral = linearRgb(NEUTRAL_COLOR)
+  const lut = new Map<number, [number, number, number]>()
+  for (const row of table.rows) lut.set(row.index, linearRgb(row.color))
+  for (let i = 0; i < labels.length; i++) {
+    const rgb = lut.get(labels[i]) ?? neutral
+    out[i * 3] = rgb[0]
+    out[i * 3 + 1] = rgb[1]
+    out[i * 3 + 2] = rgb[2]
+  }
+  return out
+}
+
+/**
+ * Writes `out` from `base`, keeping the selected labels at full color and fading the rest.
+ * With no selection the base colors are copied unchanged. Runs in place on a typed array.
+ */
+export function applyHighlight(base: Float32Array, labels: Int32Array, selected: ReadonlySet<number>, out: Float32Array): void {
+  if (selected.size === 0) {
+    out.set(base)
+    return
+  }
+  const dim = linearRgb(DIM_COLOR)
+  const keep = 1 - DIM_MIX
+  for (let i = 0; i < labels.length; i++) {
+    const j = i * 3
+    if (selected.has(labels[i])) {
+      out[j] = base[j]
+      out[j + 1] = base[j + 1]
+      out[j + 2] = base[j + 2]
+    } else {
+      out[j] = base[j] * keep + dim[0] * DIM_MIX
+      out[j + 1] = base[j + 1] * keep + dim[1] * DIM_MIX
+      out[j + 2] = base[j + 2] * keep + dim[2] * DIM_MIX
+    }
+  }
+}
+
+/** Label indices of the listed region ids that belong to this atlas's table. */
+export function selectedIndices(ids: readonly string[], table: LabelTable): Set<number> {
+  const out = new Set<number>()
+  for (const id of ids) {
+    const row = table.byId.get(id)
+    if (row) out.add(row.index)
+  }
+  return out
+}
+
+/** The vertex of triangle (a, b, c) closest to `point`; positions is x,y,z per vertex. */
+export function nearestVertex(
+  a: number,
+  b: number,
+  c: number,
+  point: { x: number; y: number; z: number },
+  positions: ArrayLike<number>,
+): number {
+  let best = a
+  let bestDistance = Infinity
+  for (const v of [a, b, c]) {
+    const dx = positions[v * 3] - point.x
+    const dy = positions[v * 3 + 1] - point.y
+    const dz = positions[v * 3 + 2] - point.z
+    const distance = dx * dx + dy * dy + dz * dz
+    if (distance < bestDistance) {
+      best = v
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
+/** The surface atlas to draw: the requested one when the catalog lists it, else the first. */
+export function chooseAtlas(catalog: Catalog, requested: string | null): { atlas: CatalogAtlas; note: string | null } {
+  const surfaces = surfaceAtlases(catalog)
+  const first = surfaces[0]
+  if (requested === null) return { atlas: first, note: null }
+  const match = surfaces.find((atlas) => atlas.key === requested)
+  if (match) return { atlas: match, note: null }
+  const known = catalog.atlases.find((atlas) => atlas.key === requested)
+  const why = known ? `${requested} is a ${known.kind} atlas, not drawn on the surface` : `${requested} is not in this data folder`
+  return { atlas: first, note: `Atlas from the link: ${why}; showing ${first.key}.` }
+}

@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import { brainRegions, regionById } from '@/data/regions'
 import { decodeViewState, MAX_IDS, type DecodedViewState, type HemisphereChoice, type Surface, type UrlError, type ViewPreset } from '@/state/viewUrl'
+import { idsWithAtlasSelection } from '@/state/surfaceSelection'
 import { presetToView, proxyIdToUrlId, urlIdToProxyId, viewToPreset } from '@/state/viewMapping'
 import type { BrainRegion, BrainViewMode, CameraPreset, CameraPresetId, PanelMode, QuizFeedback } from '@/types/brain'
 
@@ -51,6 +52,12 @@ export interface BrainState {
   answerQuiz: (selectedRegionId: string) => void
   nextQuizPrompt: () => void
   resetQuiz: () => void
+  setAtlas: (atlas: string) => void
+  setSurface: (surface: Surface) => void
+  setView: (view: ViewPreset) => void
+  setHemi: (hemi: HemisphereChoice) => void
+  /** Selects one region of the drawn surface atlas (or clears it with null); other atlases' ids stay. */
+  selectAtlasRegion: (atlas: string, id: string | null) => void
   applyUrl: (search: string) => void
   dismissUrlErrors: () => void
 }
@@ -178,6 +185,11 @@ export const useBrainStore = create<BrainState>((set) => ({
       selectedRegionId: null,
       cameraTarget: DEFAULT_CAMERA_TARGET,
     })),
+  setAtlas: (atlas) => set({ atlas }),
+  setSurface: (surface) => set({ surface }),
+  setView: (view) => set((state) => ({ view, cameraPresetId: viewToPreset(view, state.hemi) })),
+  setHemi: (hemi) => set((state) => ({ hemi, cameraPresetId: viewToPreset(state.view, hemi) })),
+  selectAtlasRegion: (atlas, id) => set((state) => ({ ids: idsWithAtlasSelection(state.ids, atlas, id) })),
   applyUrl: (search) => set(stateFromUrl(search)),
   dismissUrlErrors: () => set({ urlErrors: [], urlWriteError: null }),
 }))

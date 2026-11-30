@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+// Scene drawn from the data folder. playwright.config.ts builds the synthetic demo dataset
+// and serves it at /data/: the surface is an ellipsoid per hemisphere whose parcels are the
+// eight octants of the sphere (label n of 1..8 for L, 9..16 for R; octant = 4*(x>0) + 2*(y>0) + (z>0)),
+// with the two poles unlabeled.
+import { expect, test, type Page } from '@playwright/test'
+import { PNG } from 'pngjs'
+
+const RIGHT = '/?v=1&atlas=demo&hemi=right&view=lateral&surface=inflated'
+const LEFT = '/?v=1&atlas=demo&hemi=left&view=lateral&surface=inflated'
+
+async function canvasBox(page: Page) {
+  const box = await page.locator('canvas').boundingBox()
+  if (!box) throw new Error('no canvas')
+  return box
+}
+
+/**
+ * In a lateral view from the right (camera on +x, z up) screen-right is anterior (+y); from the left
+ * it is posterior. A click up and to the right of the center therefore lands on y > 0, z > 0 for the
+ * right hemisphere (R octant 7, label 16, id demo:R_8) and y < 0, z > 0 for the left (octant 1, label 2, id demo:L_2).
+ */
+async function clickUpRight(page: Page) {
+  const box = await canvasBox(page)
+  await page.mouse.click(box.x + box.width / 2 + 60, box.y + box.height / 2 - 60)
+}
+
+async function pixelUpRight(page: Page): Promise<[number, number, number]> {
+  const png = PNG.sync.read(await page.locator('canvas').screenshot())
+  const x = Math.floor(png.width / 2) + 60
+  const y = Math.floor(png.height / 2) - 60
+  const i = (png.width * y + x) << 2
+  return [png.data[i], png.data[i + 1], png.data[i + 2]]
+}
+
+const distanceFromBackground = ([r, g, b]: number[]) => Math.abs(r - 0xee) + Math.abs(g - 0xf2) + Math.abs(b - 0xf7)
+const spread = ([r, g, b]: number[]) => Math.max(r, g, b) - Math.min(r, g, b)
+
+async function waitForSurface(page: Page) {
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
+  await expect(page.locator('canvas')).toBeVisible()
+  // The surface is drawn once the pixel stops being the scene background (#eef2f7).
+  await expect.poll(async () => distanceFromBackground(await pixelUpRight(page))).toBeGreaterThan(40)
+}
+
+test('shows the demo banner, the surface atlas switch and no placeholder search', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('synthetic demo data')
+  await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('docs/DATA.md')
+  const atlas = page.getByRole('combobox', { name: 'Atlas' })
+  await expect(atlas.locator('option')).toHaveCount(1)
+  await expect(atlas.locator('option')).toHaveText(/Demo|demo/i)
+  await expect(page.getByRole('status', { name: 'Data notice' })).toHaveCount(0)
+  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
+  await waitForSurface(page)
+})
+
+test('a click on the right hemisphere selects the right region and writes the URL', async ({ page }) => {
+  await page.goto(RIGHT)
+  await waitForSurface(page)
+  await clickUpRight(page)
+
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await expect(page.locator('aside')).toContainText('Right')
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_8')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+})
+
+test('a click on the left hemisphere selects the left region, not its right-hand twin', async ({ page }) => {
+  await page.goto(LEFT)
+  await waitForSurface(page)
+  await clickUpRight(page)
+
+  await expect(page.getByRole('heading', { name: 'Demo parcel 2 (L)' })).toBeVisible()
+  await expect(page.locator('aside code')).toHaveText('demo:L_2')
+  await expect(page.locator('aside')).toContainText('Left')
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:L_2')
+})
+
+test('the URL highlights the region it names and a click elsewhere moves the highlight', async ({ page }) => {
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await waitForSurface(page)
+  const selected = await pixelUpRight(page)
+
+  await page.goto(`${RIGHT}&ids=demo:R_1`)
+  await expect(page.locator('aside code')).toHaveText('demo:R_1')
+  await waitForSurface(page)
+  const faded = await pixelUpRight(page)
+
+  // The same pixel is full color when its region is selected and faded when another one is.
+  expect(spread(selected)).toBeGreaterThan(spread(faded) + 20)
+})
+
+test('selection keeps ids of other atlases and a click on the background clears only this atlas', async ({ page }) => {
+  await page.goto(`${RIGHT}&ids=proxy:hippocampus`)
+  await waitForSurface(page)
+  await clickUpRight(page)
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus,demo:R_8')
+  await expect(page.locator('aside')).toContainText('1 highlighted id(s) belong to other atlases')
+
+  const box = await canvasBox(page)
+  await page.mouse.click(box.x + 6, box.y + box.height - 60)
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus')
+})
+
+test('atlas, surface, hemisphere and view controls update the URL and survive a reload', async ({ page }) => {
+  await page.goto('/')
+  await waitForSurface(page)
+
+  await page.getByRole('button', { name: 'Midthickness' }).click()
+  await page.getByRole('button', { name: 'LH' }).click()
+  await page.getByRole('button', { name: 'Medial' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('surface')).toBe('midthickness')
+  const params = new URL(page.url()).searchParams
+  expect(params.get('hemi')).toBe('left')
+  expect(params.get('view')).toBe('medial')
+
+  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo')
+  await expect.poll(() => new URL(page.url()).searchParams.get('atlas')).toBe('demo')
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Midthickness' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'LH' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Medial' })).toHaveAttribute('aria-pressed', 'true')
+  await waitForSurface(page)
+})
+
+test('search lists regions of the atlas and selects one', async ({ page }) => {
+  await page.goto(RIGHT)
+  await waitForSurface(page)
+
+  await page.getByPlaceholder('Search regions of this atlas...').fill('parcel 3')
+  await page.getByRole('button', { name: /demo:R_3/ }).click()
+  await expect(page.getByRole('heading', { name: 'Demo parcel 3 (R)' })).toBeVisible()
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_3')
+})
+
+test('an atlas the folder does not have is reported and the first atlas is shown', async ({ page }) => {
+  await page.goto('/?atlas=nope')
+  await expect(page.getByRole('status', { name: 'Atlas notice' })).toContainText('nope is not in this data folder')
+  await expect(page.getByRole('combobox', { name: 'Atlas' })).toHaveValue('demo')
+})
+
+test('a label file one value short is refused with a visible error', async ({ page }) => {
+  await page.route('**/data/labels/demo/demo-surf/L.labels.bin', async (route) => {
+    const response = await route.fetch()
+    const body = await response.body()
+    await route.fulfill({ response, body: body.subarray(0, body.length - 4) })
+  })
+  await page.goto(LEFT)
+
+  await expect(page.getByRole('alert')).toContainText(/L labels: \d+ values but the L surface has \d+ vertices/)
+  await expect(page.getByRole('alert')).toContainText('Not drawn')
+})
+
+test('the right hemisphere labels served as the left ones are refused', async ({ page }) => {
+  await page.route('**/data/labels/demo/demo-surf/L.labels.bin', async (route) => {
+    const response = await route.fetch({ url: new URL('/data/labels/demo/demo-surf/R.labels.bin', page.url()).toString() })
+    await route.fulfill({ response, body: await response.body() })
+  })
+  await page.goto(LEFT)
+
+  await expect(page.getByRole('alert')).toContainText('belongs to the R hemisphere')
+})

@@ -47,6 +47,8 @@ python -m pytest -v         # Run tests with verbose output
   - `BrainViewer/`: 3D brain mesh rendering and interaction
   - `InfoPanel/`: Display region information and citations
   - `SearchBar/`: Brain region and function search
+- `src/data/`: reads the built data folder over `/data/...` (manifest, catalog, GLB surfaces, label arrays), validates it and builds one colored geometry per hemisphere; `src/state/surfaceSelection.ts` keeps the URL `ids` in step with clicks
+- `frontend/dev/mentiDataPlugin.ts`: dev-server and e2e middleware that serves `$MENTI_DATA` at `/data/` (layout paths only, read-only)
 
 ### Backend Structure
 - **FastAPI** with async support
