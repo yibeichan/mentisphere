@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useEffect, useRef } from 'react'
+import { OrbitControls } from '@react-three/drei'
+import { useThree } from '@react-three/fiber'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { Box3, PerspectiveCamera, Sphere, Vector3 } from 'three'
+import type { HemisphereChoice, ViewPreset } from '@/state/viewUrl'
+import { viewDirection } from './viewDirection'
+
+interface SurfaceCameraProps {
+  bounds: Sphere[]
+  view: ViewPreset
+  hemi: HemisphereChoice
+}
+
+const FRAME_MARGIN = 1.15
+
+function SurfaceCamera({ bounds, view, hemi }: SurfaceCameraProps) {
+  const controlsRef = useRef<OrbitControlsImpl>(null)
+  const camera = useThree((state) => state.camera)
+
+  useEffect(() => {
+    const box = new Box3()
+    if (bounds.length === 0) {
+      box.set(new Vector3(-80, -80, -80), new Vector3(80, 80, 80))
+    }
+    for (const sphere of bounds) {
+      box.expandByPoint(sphere.center.clone().subScalar(sphere.radius))
+      box.expandByPoint(sphere.center.clone().addScalar(sphere.radius))
+    }
+    const frame = box.getBoundingSphere(new Sphere())
+    const fov = ((camera as PerspectiveCamera).fov * Math.PI) / 180
+    const distance = (frame.radius / Math.sin(fov / 2)) * FRAME_MARGIN
+    const direction = new Vector3(...viewDirection(view, hemi)).normalize()
+    camera.position.copy(frame.center).addScaledVector(direction, distance)
+    camera.near = Math.max(0.1, distance / 100)
+    camera.far = distance * 10
+    camera.updateProjectionMatrix()
+    const controls = controlsRef.current
+    if (controls) {
+      controls.target.copy(frame.center)
+      controls.update()
+    } else {
+      camera.lookAt(frame.center)
+    }
+  }, [bounds, view, hemi, camera])
+
+  return <OrbitControls ref={controlsRef} enablePan enableZoom enableRotate />
+}
+
+export default SurfaceCamera
