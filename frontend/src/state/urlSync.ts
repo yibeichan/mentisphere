@@ -13,12 +13,11 @@ export function storeToViewState(state: BrainState): ViewState {
   }
 }
 
-function queryOf(state: BrainState): string | null {
+export function queryOf(state: BrainState): { query: string } | { error: string } {
   try {
-    return encodeViewState(storeToViewState(state), state.urlUnknown)
+    return { query: encodeViewState(storeToViewState(state), state.urlUnknown) }
   } catch (error) {
-    console.warn('view state not written to the URL', error)
-    return null
+    return { error: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -29,13 +28,21 @@ function queryOf(state: BrainState): string | null {
  * with a newer `v` is never rewritten. Back/forward re-reads the URL.
  */
 export function startUrlSync(): () => void {
-  let last = queryOf(useBrainStore.getState())
+  const initial = queryOf(useBrainStore.getState())
+  let last = 'query' in initial ? initial.query : null
   let applying = false
 
   const unsubscribe = useBrainStore.subscribe((state) => {
     if (applying || state.urlReadOnly) return
-    const next = queryOf(state)
-    if (next === null || next === last) return
+    const result = queryOf(state)
+    if ('error' in result) {
+      const message = `the URL is no longer updated: ${result.error}`
+      if (state.urlWriteError !== message) useBrainStore.setState({ urlWriteError: message })
+      return
+    }
+    if (state.urlWriteError !== null) useBrainStore.setState({ urlWriteError: null })
+    const next = result.query
+    if (next === last) return
     last = next
     window.history.replaceState(
       window.history.state,
@@ -48,7 +55,8 @@ export function startUrlSync(): () => void {
     applying = true
     try {
       useBrainStore.getState().applyUrl(window.location.search)
-      last = queryOf(useBrainStore.getState())
+      const result = queryOf(useBrainStore.getState())
+      last = 'query' in result ? result.query : null
     } finally {
       applying = false
     }

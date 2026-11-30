@@ -37,7 +37,7 @@ and at most 500 ids are read.
 
 `overlay` names a file under an allowlisted root that the viewer or the command-line
 tool resolves; the URL never carries file contents. Grammar: one or more segments
-separated by `/`; each segment uses only ASCII `[A-Za-z0-9._ -]`, does not start or
+separated by `/`; each segment uses only ASCII `[A-Za-z0-9._ -]`, does not start with a dash, does not start or
 end with a dot or space, is not only dots, and is not a Windows device name (`CON`,
 `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, case-insensitive, with or
 without an extension). The whole path is at most 1024 characters. Absolute paths, a
@@ -61,14 +61,14 @@ point rounded to 3 decimals without trailing zeros, and omits the parameter at 1
 
 `encodeViewState` throws on an invalid atlas key, id, overlay path, opacity (not
 finite or outside 0..1), surface, view or hemisphere, so it never produces a link that
-`decodeViewState` rejects. Unknown parameters passed to it are appended unchanged.
+`decodeViewState` rejects. Unknown parameters passed to it (as raw `key=value` text) are appended unchanged.
 
 ## Errors and rewrites
 
 Decoding never throws. Each problem becomes an entry `{param, message}` and the
 affected field takes its default:
 
-- unknown parameters are ignored and reported, and kept so a later rewrite preserves them;
+- unknown parameters are ignored and reported, and kept as their original raw query text so a later rewrite preserves them byte for byte;
 - a repeated parameter uses its first value and is reported;
 - a malformed `v` is reported; the fields this version knows are still read;
 - a `v` newer than 1 is reported and the page is read-only for that URL: the viewer
@@ -77,7 +77,7 @@ affected field takes its default:
 - an invalid id is dropped and reported.
 
 The viewer lists these problems in a dismissible notice (as plain text) and keeps them
-in the store as `urlErrors`. The first change to the view state after load rewrites
+in the store as `urlErrors`. If a later change cannot be encoded (more than 500 ids, for example) the viewer stops updating the URL and says so in the same notice. The first change to the view state after load rewrites
 the URL in canonical form, keeping unknown parameters.
 
 ## Current proxy viewer
@@ -85,7 +85,9 @@ the URL in canonical form, keeping unknown parameters.
 Until real atlases load, the 12 proxy regions appear as `proxy:<region id>` (for
 example `proxy:hippocampus`). The viewer selects the first such id on load. Selecting
 another region replaces the previously selected proxy id where it stood, or appends
-it, and leaves every other id in place; deselecting removes only that id.
+it, and leaves every other id in place. If the new id is already listed, the previous
+selection is removed so a reload selects the last choice. At 500 ids a new selection
+replaces the last id instead of appending. Deselecting removes only the selected id.
 
 The existing camera presets map as follows: Left and Right are `view=lateral` with
 `hemi=left` or `hemi=right`; Top, Front and Back are `superior`, `anterior` and

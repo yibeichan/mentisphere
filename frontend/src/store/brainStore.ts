@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { brainRegions, regionById } from '@/data/regions'
-import { decodeViewState, type DecodedViewState, type HemisphereChoice, type Surface, type UrlError, type ViewPreset } from '@/state/viewUrl'
+import { decodeViewState, MAX_IDS, type DecodedViewState, type HemisphereChoice, type Surface, type UrlError, type ViewPreset } from '@/state/viewUrl'
 import { presetToView, proxyIdToUrlId, urlIdToProxyId, viewToPreset } from '@/state/viewMapping'
 import type { BrainRegion, BrainViewMode, CameraPreset, CameraPresetId, PanelMode, QuizFeedback } from '@/types/brain'
 
@@ -26,7 +26,8 @@ export interface BrainState {
   overlay: string | null
   opacity: number
   urlErrors: UrlError[]
-  urlUnknown: Array<[string, string]>
+  urlUnknown: string[]
+  urlWriteError: string | null
   urlReadOnly: boolean
   regions: BrainRegion[]
   selectedRegionId: string | null
@@ -72,6 +73,7 @@ function stateFromUrl(search: string, decoded: DecodedViewState = decodeViewStat
     opacity: state.opacity,
     urlErrors: decoded.errors,
     urlUnknown: decoded.unknown,
+    urlWriteError: null,
     urlReadOnly: decoded.readOnly,
     selectedRegionId,
     cameraPresetId: viewToPreset(state.view, state.hemi),
@@ -84,14 +86,18 @@ const initialUrl = stateFromUrl(typeof window === 'undefined' ? '' : window.loca
 /**
  * Moves the proxy-region id with the selection and keeps every other id in place:
  * the new id replaces the previously selected one where it stood, or is appended.
+ * When the new id is already listed, the previous selection is dropped so a reload
+ * selects what the user chose last.
  */
 export function idsWithSelection(ids: string[], previous: string | null, next: string | null): string[] {
   const prevUrl = previous ? proxyIdToUrlId(previous) : null
   const nextUrl = next ? proxyIdToUrlId(next) : null
   if (prevUrl === nextUrl) return ids
   if (nextUrl === null) return ids.filter((id) => id !== prevUrl)
-  if (ids.includes(nextUrl)) return ids
+  if (ids.includes(nextUrl)) return ids.filter((id) => id !== prevUrl)
   if (prevUrl !== null && ids.includes(prevUrl)) return ids.map((id) => (id === prevUrl ? nextUrl : id))
+  // At the id cap a new selection replaces the last id, so the URL keeps updating.
+  if (ids.length >= MAX_IDS) return [...ids.slice(0, -1), nextUrl]
   return [...ids, nextUrl]
 }
 
@@ -172,7 +178,7 @@ export const useBrainStore = create<BrainState>((set) => ({
       cameraTarget: DEFAULT_CAMERA_TARGET,
     })),
   applyUrl: (search) => set(stateFromUrl(search)),
-  dismissUrlErrors: () => set({ urlErrors: [] }),
+  dismissUrlErrors: () => set({ urlErrors: [], urlWriteError: null }),
 }))
 
 export function getRegion(regionId: string | null): BrainRegion | null {

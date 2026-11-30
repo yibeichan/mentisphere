@@ -29,8 +29,8 @@ export interface UrlError {
 export interface DecodedViewState {
   state: ViewState
   errors: UrlError[]
-  /** Parameters this version does not know, in URL order, kept so a rewrite can preserve them. */
-  unknown: Array<[string, string]>
+  /** Parameters this version does not know, as their raw query text (`key=value`) in URL order, kept so a rewrite preserves them byte for byte. */
+  unknown: string[]
   /** True when `v` is newer than this viewer reads: the URL must not be rewritten. */
   readOnly: boolean
 }
@@ -80,9 +80,22 @@ export function overlayPathError(path: string): string | null {
     if (/^\.+$/.test(segment)) return 'dot segment'
     if (!OVERLAY_SEGMENT.test(segment)) return `character outside A-Z a-z 0-9 . _ - and space in "${segment}"`
     if (/^[. ]|[. ]$/.test(segment)) return 'segment starts or ends with a dot or space'
+    if (segment.startsWith('-')) return 'segment starts with a dash'
     if (WINDOWS_DEVICE.test(segment.split('.')[0].replace(/ +$/, ''))) return 'Windows device name'
   }
   return null
+}
+
+/** True when a raw `key=value` piece names a parameter this version reads. */
+function isKnownRawParam(piece: string): boolean {
+  const rawKey = piece.split('=')[0].replace(/\+/g, ' ')
+  let key = rawKey
+  try {
+    key = decodeURIComponent(rawKey)
+  } catch {
+    // An undecodable key is not a known name.
+  }
+  return KNOWN_PARAMS.includes(key)
 }
 
 function oneOf<T extends string>(values: readonly T[], raw: string): T | null {
@@ -100,7 +113,7 @@ function formatOpacity(opacity: number): string {
  */
 export function encodeViewState(
   state: Partial<ViewState>,
-  preserve: ReadonlyArray<readonly [string, string]> = [],
+  preserve: readonly string[] = [],
 ): string {
   const full: ViewState = { ...DEFAULT_VIEW_STATE, ...state }
   const params = new URLSearchParams()
@@ -130,11 +143,9 @@ export function encodeViewState(
   }
   const opacity = formatOpacity(full.opacity)
   if (Number(opacity) !== DEFAULT_VIEW_STATE.opacity) params.set('opacity', opacity)
-  for (const [key, value] of preserve) {
-    if (!KNOWN_PARAMS.includes(key)) params.append(key, value)
-  }
   // Keep commas, colons and slashes readable; they are not ambiguous in a query value.
-  return params.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':').replace(/%2F/gi, '/')
+  const known = params.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':').replace(/%2F/gi, '/')
+  return [known, ...preserve.filter((piece) => !isKnownRawParam(piece))].join('&')
 }
 
 export function decodeViewState(search: string): DecodedViewState {
@@ -144,11 +155,13 @@ export function decodeViewState(search: string): DecodedViewState {
   const fail = (param: string, message: string) => errors.push({ param, message })
   let readOnly = false
 
-  const unknown: Array<[string, string]> = []
+  const unknown = search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter((piece) => piece !== '' && !isKnownRawParam(piece))
   const reported = new Set<string>()
-  for (const [key, value] of params.entries()) {
+  for (const key of params.keys()) {
     if (!KNOWN_PARAMS.includes(key)) {
-      unknown.push([key, value])
       if (!reported.has(key)) {
         reported.add(key)
         fail(key, 'unknown parameter ignored')

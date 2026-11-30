@@ -3,6 +3,7 @@ import { idsWithSelection } from '@/store/brainStore'
 import { presetToView, viewToPreset } from './viewMapping'
 import {
   DEFAULT_VIEW_STATE,
+  MAX_IDS,
   decodeViewState,
   encodeViewState,
   overlayPathError,
@@ -64,6 +65,8 @@ describe('overlay paths', () => {
     ['data scheme', 'data:text/plain,hi'],
     ['NUL', 'a\0b.nii'],
     ['empty segment', 'a//b.nii'],
+    ['leading dash', '-rf/x.nii'],
+    ['leading dash in a later segment', 'a/--help/x.nii'],
     ['dot segment', './a.nii'],
     ['empty', ''],
     ['trailing dot in segment', 'a./b.nii'],
@@ -282,18 +285,14 @@ describe('encoder validation', () => {
 describe('unknown parameters and read-only versions', () => {
   it('returns unknown parameters in order and keeps them on encode', () => {
     const decoded = decodeViewState('v=1&foo=1&view=posterior&bar=a%20b&foo=2')
-    expect(decoded.unknown).toEqual([
-      ['foo', '1'],
-      ['bar', 'a b'],
-      ['foo', '2'],
-    ])
+    expect(decoded.unknown).toEqual(['foo=1', 'bar=a%20b', 'foo=2'])
     const again = decodeViewState(encodeViewState(decoded.state, decoded.unknown))
     expect(again.state).toEqual(decoded.state)
     expect(again.unknown).toEqual(decoded.unknown)
   })
 
   it('does not preserve a known parameter name passed as unknown', () => {
-    expect(encodeViewState({}, [['view', 'superior']])).toBe('v=1')
+    expect(encodeViewState({}, ['view=superior', '%76iew=posterior'])).toBe('v=1')
   })
 
   it('marks only a newer version as read-only', () => {
@@ -307,6 +306,22 @@ describe('unknown parameters and read-only versions', () => {
 })
 
 describe('idsWithSelection', () => {
+  it('drops the previous selection when the new id is already listed', () => {
+    expect(idsWithSelection(['proxy:amygdala', 'hcpmmp:L_V1', 'proxy:thalamus'], 'amygdala', 'thalamus')).toEqual([
+      'hcpmmp:L_V1',
+      'proxy:thalamus',
+    ])
+  })
+
+  it('replaces the last id instead of appending at the id cap', () => {
+    const ids = Array.from({ length: MAX_IDS }, (_, i) => `a:x${i}`)
+    const next = idsWithSelection(ids, null, 'hippocampus')
+    expect(next).toHaveLength(MAX_IDS)
+    expect(next[MAX_IDS - 1]).toBe('proxy:hippocampus')
+    expect(next.slice(0, MAX_IDS - 1)).toEqual(ids.slice(0, MAX_IDS - 1))
+    expect(() => encodeViewState({ ids: next })).not.toThrow()
+  })
+
   it('appends when nothing was selected, keeping other ids and their order', () => {
     expect(idsWithSelection(['a:x', 'b:y'], null, 'hippocampus')).toEqual(['a:x', 'b:y', 'proxy:hippocampus'])
   })
@@ -318,14 +333,19 @@ describe('idsWithSelection', () => {
     ])
   })
 
-  it('leaves ids alone when the new id is already present', () => {
-    expect(idsWithSelection(['proxy:amygdala', 'proxy:hippocampus'], 'amygdala', 'hippocampus')).toEqual([
-      'proxy:amygdala',
-      'proxy:hippocampus',
-    ])
-  })
-
   it('removes only the previous selection on deselect', () => {
     expect(idsWithSelection(['a:x', 'proxy:amygdala', 'proxy:insula'], 'amygdala', null)).toEqual(['a:x', 'proxy:insula'])
+  })
+})
+
+describe('raw preservation of unknown parameters', () => {
+  it('keeps the original text, not a re-encoding of the decoded value', () => {
+    const decoded = decodeViewState('foo=%FF&b+c=x%2By&view=posterior&%76iew=x')
+    expect(decoded.unknown).toEqual(['foo=%FF', 'b+c=x%2By'])
+    expect(encodeViewState(decoded.state, decoded.unknown)).toBe('v=1&view=posterior&foo=%FF&b+c=x%2By')
+  })
+
+  it('does not treat an escaped known name as unknown', () => {
+    expect(decodeViewState('%76iew=superior').unknown).toEqual([])
   })
 })
