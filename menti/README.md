@@ -69,7 +69,7 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
 ```
 
 `--text` prints the bare URL. `--base-url` defaults to `http://127.0.0.1:8765/`, the address of
-`menti serve`; it must be http or https without a query or fragment.
+`menti serve`; it must be http or https without a query, fragment, whitespace or control characters.
 
 - Every id must be in the data folder's `catalog.json`; an unknown id is an error (exit 2) naming it.
 - `--atlas` must be an atlas of the data folder, and every id must belong to it. Without `--atlas`
@@ -77,8 +77,8 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   the link carries no atlas.
 - Duplicate ids are dropped, order kept, as the viewer does. More than 500 ids is an error.
 - `--overlay` is a relative path inside the overlay grammar of `docs/URL_STATE.md` (an absolute path,
-  `..`, a backslash and so on are refused). `show` only writes the path into the link; it neither reads
-  nor checks the file, and `serve` has no overlay endpoint yet.
+  `..`, a backslash and so on are refused). `show` checks the path's grammar only, not whether the file exists: it writes the path into the link and
+  neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
 
 ## serve
@@ -105,11 +105,17 @@ Security model. The server has no login. It binds `127.0.0.1` by default and ref
 `--host` unless `--allow-remote` is given, which prints a warning. On a loopback bind it also answers
 only requests whose `Host` header is `127.0.0.1`, `localhost` or `[::1]` (status 421 otherwise), so a web
 page cannot reach it through DNS rebinding. Request paths are untrusted: a file is served only when its
-path matches a layout pattern, contains no `..`, backslash, NUL or empty segment, and neither it nor any
-parent folder below the data root is a symbolic link (symlinks are refused inside `/data/`; the frontend
-folder may use them but a file must resolve inside it). `--uds PATH` listens on a Unix socket created
-with mode 0600 instead of a TCP port, which fits `hpc-serve`-style tunnels; `--host` and `--port` are then
-ignored, and a stale socket file is replaced but a live one or a non-socket file is refused.
+path matches a layout pattern, contains no `..`, backslash, control character, NUL or empty segment, and
+is opened without following a symbolic link at any step; it must be a regular file with a single hard
+link (a hard link to a file outside the folder is refused), and the response is sent from the file opened
+for that check, so swapping the path afterwards changes nothing. The frontend folder gets the same
+treatment, and its dotfiles and `.map` files are never served. The `Host` header must be exactly
+`host[:port]` with one of the three loopback names. Range requests are not supported.
+`--port` must be 1 to 65535. A failure to start (port in use, bad socket path) exits 2 with the usual error
+message. `--uds PATH` listens on a Unix socket created with mode 0600 instead of a TCP port, which fits
+`hpc-serve`-style tunnels; `--host` and `--port` are then ignored. A stale socket file is replaced, a live
+one or a non-socket file is refused, and the socket file is removed on exit, including on SIGTERM, only
+if it is still the socket this server created.
 
 ## Exit codes and errors
 

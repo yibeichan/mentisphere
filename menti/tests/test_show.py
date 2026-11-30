@@ -64,6 +64,11 @@ ERRORS = [
     ("opacity negative", ["--opacity=-0.5"], "invalid opacity"),
     ("opacity nan", ["--opacity", "nan"], "invalid opacity"),
     ("bad base url", ["--base-url", "ftp://x/"], "base URL"),
+    ("base url with newline", ["--base-url", "http://a/\nb"], "base URL"),
+    ("base url with space", ["--base-url", "http://a/ b"], "base URL"),
+    ("base url with tab", ["--base-url", "http://a/\tb"], "base URL"),
+    ("base url with DEL", ["--base-url", "http://a/\x7fb"], "base URL"),
+    ("base url with backslash", ["--base-url", "http://a\\b/"], "base URL"),
 ]
 
 
@@ -94,3 +99,8 @@ def test_unfinished_data_folder_refused(demo, capsys):
     (demo / "build-manifest.json").write_text(json.dumps(manifest))
     code, _, err = run_show(demo, capsys, "demo:L_1")
     assert code == 2 and "unfinished build" in err
+
+
+def test_negative_zero_opacity_matches_viewurl(demo, capsys):
+    code, out, _ = run_show(demo, capsys, "--opacity", "-0", "--text")
+    assert code == 0 and out == "http://127.0.0.1:8765/?v=1&opacity=0\n"

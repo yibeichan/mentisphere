@@ -59,6 +59,12 @@ def world(tmp_path: Path) -> dict[str, Path]:
     (dist / "assets/app.css").write_text("body{}")
     (tmp_path / "dist-secret.txt").write_bytes(SECRET)
     (dist / "leak.txt").symlink_to(tmp_path / "dist-secret.txt")
+    (dist / ".env").write_text("TOKEN=1")
+    (dist / "assets/.hidden").write_text("x")
+    (dist / "assets/app.js.map").write_text("{}")
+    # Hard links to a file outside each folder: no symlink to refuse, only a link count above 1.
+    os.link(tmp_path / "outside/secret.json", data / "surfaces/demo-surf/R.hard.glb")
+    os.link(tmp_path / "dist-secret.txt", dist / "assets/hard.js")
     return {"data": data, "dist": dist, "root": tmp_path}
 
 
@@ -182,6 +188,12 @@ REJECTED_DATA = [
     # unusual characters
     "/data/catalog.json%20", "/data/cat%0aalog.json", "/data/surfaces/demo-surf/L.inflated.glb;x",
     "/data/%e2%80%ae/catalog.json", "/data/" + "a" * 600,
+    # control characters, encoded and raw (Starlette's route regex alone would strip a trailing newline)
+    "/data/catalog.json%0A", "/data/catalog.json%0a%0a", "/data/catalog.json%0D", "/data/catalog.json%09",
+    "/data/catalog.json%7F", "/data/cat%09alog.json", "/data/catalog.json\n", "/data/catalog.json\r\n",
+    "/data/surfaces/demo-surf/L.inflated.glb%0A", "/data/labels/demo/table.json%0A",
+    # hard link to a file outside the folder
+    "/data/surfaces/demo-surf/R.hard.glb",
 ]
 
 
@@ -206,6 +218,8 @@ REJECTED_FRONTEND = [
     "/assets\\..\\..\\dist-secret.txt", "/assets/app.js%00", "/leak.txt",  # symlink out of dist
     "/assets/missing.js", "/missing.png",
     "/api/regions", "/api/", "/api",
+    "/.env", "/assets/.hidden", "/.git/config", "/assets/app.js.map", "/assets/app.js%0A", "/%0A", "/%09",
+    "/assets/hard.js",  # hard link to a file outside dist
 ]
 
 
@@ -222,7 +236,7 @@ def test_no_file_outside_layout_is_ever_served(app, world):
     for p in sorted(data.rglob("*")):
         rel = p.relative_to(data).as_posix()
         status, _, body = call(app, f"/data/{rel}")
-        expect = p.is_file() and not p.is_symlink() and not any(
+        expect = p.is_file() and not p.is_symlink() and p.stat().st_nlink == 1 and not any(
             q.is_symlink() for q in p.parents if data in q.parents) and is_layout_path(rel)
         assert (status == 200) == expect, rel
         if status == 200:
@@ -247,7 +261,9 @@ def test_loopback_hosts_accepted(app, host):
 
 
 @pytest.mark.parametrize("host", ["evil.example", "evil.example:8765", "127.0.0.1.evil.example", "0.0.0.0:8765",
-                                  "testserver", "", None, "localhost@evil.example", "[::2]:80"])
+                                  "testserver", "", None, "localhost@evil.example", "[::2]:80",
+                                  "localhost:80@evil.com", "[::1]evil", " localhost", "localhost ", "localhost:",
+                                  "localhost:123456", "127.0.0.1:80x", "localhost:80:80", "[::1", "::1"])
 def test_foreign_hosts_refused(app, host):
     status, headers, body = call(app, "/data/catalog.json", host=host)
     assert status == 421 and b"{" not in body
@@ -462,3 +478,112 @@ def test_unix_socket_stale_replaced_live_refused():
         second.close()
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+# --- review round 1 ---------------------------------------------------------------------------
+
+def test_open_regular_serves_the_file_that_was_opened(world):
+    """The fd stays on the checked file when the path is replaced afterwards (no reopen by path)."""
+    from menti.server import open_regular
+    fd, st = open_regular(world["data"], "catalog.json")
+    try:
+        path = world["data"] / "catalog.json"
+        path.unlink()
+        path.symlink_to(world["root"] / "outside/secret.json")
+        assert SECRET not in os.read(fd, 1 << 20)
+    finally:
+        os.close(fd)
+
+
+def test_open_regular_refuses_fifo_without_blocking(world):
+    from menti.server import open_regular
+    os.mkfifo(world["data"] / "pipe")
+    assert open_regular(world["data"], "pipe") is None
+    assert open_regular(world["data"], "../outside/secret.json") is None
+    assert open_regular(world["data"], "surfaces/demo-surf/R.hard.glb") is None
+
+
+def test_large_file_streams_in_chunks_and_head_has_length(app, world):
+    big = os.urandom(300_000)
+    (world["data"] / "subcortex/demo-sub/V_7.glb").write_bytes(big)
+    status, headers, body = call(app, "/data/subcortex/demo-sub/V_7.glb")
+    assert status == 200 and body == big and headers["content-length"] == str(len(big))
+    status, headers, body = call(app, "/data/subcortex/demo-sub/V_7.glb", method="HEAD")
+    assert body == b"" and headers["content-length"] == str(len(big))
+
+
+def test_port_in_use_exits_2_with_error_message(world):
+    """Run as a subprocess: the exit code is what a caller sees (uvicorn itself exits 1 or 3)."""
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        port = busy.getsockname()[1]
+        for flags in ([], ["--text"]):
+            proc = _start(world, "--port", str(port), *flags)
+            out, err = proc.communicate(timeout=60)
+            assert proc.returncode == 2, (out, err)
+            assert b"menti: error: server failed to start" in err
+            if flags:
+                assert out == b""
+            else:
+                assert json.loads(out)["error"].startswith("server failed to start")
+
+
+@pytest.mark.parametrize("port", ["0", "65536", "99999", "-1", "abc", ""])
+def test_bad_port_refused(world, port, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]), "--port", port])
+    assert exc.value.code == 2
+    with pytest.raises(MentiError, match="port"):
+        serve(world["data"], world["dist"], port=0)
+
+
+def test_ipv6_host_with_brackets(world, monkeypatch, capsys):
+    import uvicorn
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(kw))
+    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]), "--host", "[::1]"]) == 0
+    assert seen["host"] == "::1"
+    assert "serving on http://[::1]:8765/" in capsys.readouterr().err
+
+
+def test_unlink_only_our_socket():
+    from menti.server import _bind_unix_socket, socket_identity, unlink_if_ours
+    d = tempfile.mkdtemp(prefix="menti-uds-")
+    path = os.path.join(d, "s.sock")
+    try:
+        sock = _bind_unix_socket(path)
+        ident = socket_identity(path)
+        assert unlink_if_ours(path, ident) and not os.path.lexists(path)
+        sock.close()
+        # replaced by a regular file, and by another socket: both are left alone
+        Path(path).write_text("not ours")
+        assert not unlink_if_ours(path, ident) and Path(path).read_text() == "not ours"
+        os.unlink(path)
+        other = _bind_unix_socket(path)
+        assert not unlink_if_ours(path, (ident[0], ident[1] + 1)) and os.path.lexists(path)
+        other.close()
+        assert not unlink_if_ours(os.path.join(d, "missing"), ident)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.mark.parametrize("sig_name", ["SIGTERM", "SIGINT"])
+def test_unix_socket_removed_on_signal(world, sig_name):
+    import signal
+    sock_dir = tempfile.mkdtemp(prefix="menti-uds-")
+    sock = os.path.join(sock_dir, "s.sock")
+    proc = _start(world, "--uds", sock)
+    try:
+        def get():
+            with httpx.Client(transport=httpx.HTTPTransport(uds=sock), base_url="http://localhost") as c:
+                return c.get("/data/catalog.json")
+        assert _wait(get, proc).status_code == 200
+        proc.send_signal(getattr(signal, sig_name))
+        proc.wait(timeout=20)
+        assert not os.path.lexists(sock), "socket file left behind"
+        assert proc.returncode == 0
+    finally:
+        if proc.poll() is None:
+            _stop(proc)
+        shutil.rmtree(sock_dir, ignore_errors=True)

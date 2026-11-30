@@ -67,11 +67,21 @@ def build_parser() -> argparse.ArgumentParser:
                        help="serve the data folder and the built app on a local port or socket")
     v.add_argument("--frontend", metavar="DIR", help="built frontend (default: frontend/dist of this checkout)")
     v.add_argument("--host", default=DEFAULT_HOST, help=f"address to bind (default {DEFAULT_HOST})")
-    v.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"TCP port (default {DEFAULT_PORT})")
+    v.add_argument("--port", type=port_number, default=DEFAULT_PORT, help=f"TCP port, 1 to 65535 (default {DEFAULT_PORT})")
     v.add_argument("--uds", metavar="PATH", help="listen on this Unix socket instead of a TCP port")
     v.add_argument("--allow-remote", action="store_true",
                    help="allow a non-loopback --host (no authentication; anyone who can connect reads the data)")
     return ap
+
+
+def port_number(text: str) -> int:
+    try:
+        v = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a port number: {text!r}") from None
+    if not 1 <= v <= 65535:
+        raise argparse.ArgumentTypeError(f"port must be 1 to 65535, got {text!r}")
+    return v
 
 
 def nonneg_float(text: str) -> float:

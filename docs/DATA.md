@@ -109,7 +109,8 @@ The output is deterministic: running the command twice gives byte-identical file
 
 `menti serve` (see `menti/README.md`) serves a built data folder to the app over HTTP:
 `GET /data/<path>` returns a file of the layout (`catalog.json`, `build-manifest.json`,
-`surfaces/`, `labels/`, `volumes/`, `subcortex/`), read-only and unchanged; every other path in that
+`surfaces/`, `labels/`, `volumes/`, `subcortex/`), read-only and unchanged. Any regular file whose path matches
+a layout pattern is served, whether or not the build produced it; every other path in that
 folder is 404 and there are no listings. Other paths serve the built frontend. It listens on
 `127.0.0.1:8765` by default, or on a Unix socket with `--uds`, and refuses a non-loopback host without
 `--allow-remote`. The user's own result files are not served.

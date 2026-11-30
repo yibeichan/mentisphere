@@ -18,7 +18,8 @@ from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, PlainTextResponse, Response
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -72,31 +73,70 @@ def is_layout_path(rel: str) -> bool:
     )
 
 
-def _safe_file(root: Path, rel: str, allow_symlinks: bool) -> Path | None:
-    """The regular file `root/rel`, or None. Rejects symlinks (data) or escapes from root (all)."""
+def open_regular(root: Path, rel: str) -> tuple[int, os.stat_result] | None:
+    """Open `root/rel` and return (fd, fstat), or None.
+
+    No component may be a symlink (O_NOFOLLOW at every step, relative to the parent's fd), and the
+    file must be a regular file with a single hard link, so nothing outside the folder can be
+    reached by a link inside it. The caller serves from the returned fd, not by reopening the path.
+    """
     parts = rel.split("/")
-    cur = root
-    for part in parts:
-        cur = cur / part
-        try:
-            st = os.lstat(cur)
-        except OSError:
-            return None
-        if stat.S_ISLNK(st.st_mode) and not allow_symlinks:
-            return None
+    if any(part in ("", ".", "..") for part in parts):
+        return None
     try:
-        real = Path(os.path.realpath(cur))
-        if not real.is_relative_to(Path(os.path.realpath(root))):
-            return None
-        if not stat.S_ISREG(os.stat(real).st_mode):
-            return None
+        dirfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     except OSError:
         return None
-    return real if allow_symlinks else cur
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
+            os.close(dirfd)
+            dirfd = nxt
+        # O_NONBLOCK: opening a FIFO must not hang the server.
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dirfd)
+    except OSError:
+        return None
+    finally:
+        os.close(dirfd)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        os.close(fd)
+        return None
+    return fd, st
+
+
+class FdResponse:
+    """Streams an already opened file descriptor (closed when the response ends)."""
+
+    def __init__(self, fd: int, size: int, media_type: str, head_only: bool,
+                 headers: dict[str, str] | None = None):
+        self.fd, self.size, self.media_type, self.head_only = fd, size, media_type, head_only
+        self.headers = headers or {}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            headers = [(b"content-type", self.media_type.encode()), (b"content-length", str(self.size).encode())]
+            headers += [(k.lower().encode(), v.encode()) for k, v in self.headers.items()]
+            await send({"type": "http.response.start", "status": 200, "headers": headers})
+            remaining = 0 if self.head_only else self.size
+            while remaining > 0:
+                chunk = await run_in_threadpool(os.read, self.fd, min(remaining, 1 << 16))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                await send({"type": "http.response.body", "body": chunk, "more_body": remaining > 0})
+            if remaining == 0 and self.size > 0 and not self.head_only:
+                return
+            await send({"type": "http.response.body", "body": b"", "more_body": False})
+        finally:
+            os.close(self.fd)
+
+
+_HOST = re.compile(r"(?P<name>[a-z0-9.]+|\[[0-9a-f:]+\])(?::[0-9]{1,5})?")
 
 
 class HostCheck:
-    """Reject a Host header that is not one of `allowed` (DNS rebinding defense)."""
+    """Reject a Host header that is not exactly `host[:port]` with a host in `allowed` (DNS rebinding)."""
 
     def __init__(self, app: ASGIApp, allowed: frozenset[str] | None):
         self.app, self.allowed = app, allowed
@@ -108,10 +148,25 @@ class HostCheck:
                 if k == b"host":
                     host = v.decode("latin-1").lower()
                     break
-            name = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.split(":")[0]
-            name = name.strip("[]")
-            if name not in self.allowed:
+            m = _HOST.fullmatch(host)
+            if m is None or m.group("name").strip("[]") not in self.allowed:
                 await PlainTextResponse("bad host\n", status_code=421)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+class PathGuard:
+    """404 for a request path with a control character, before any routing."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            raw = scope.get("raw_path") or b""
+            text = scope["path"] + raw.decode("latin-1")
+            if any(ord(c) < 0x20 or ord(c) == 0x7F for c in text):
+                await _not_found()(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
@@ -155,31 +210,36 @@ def create_app(data_dir: Path, frontend_dir: Path, allowed_hosts: frozenset[str]
     front_root = check_frontend_dir(frontend_dir)
 
     async def data_route(request: Request) -> Response:
-        rel = request.path_params["path"]
+        rel = request.scope["path"].removeprefix("/data/")
         if not is_layout_path(rel):
             return _not_found()
-        file = _safe_file(data_root, rel, allow_symlinks=False)
-        if file is None:
+        opened = open_regular(data_root, rel)
+        if opened is None:
             return _not_found()
-        return FileResponse(file, media_type=content_type(rel), headers={"Cache-Control": "no-cache"})
+        return FdResponse(opened[0], opened[1].st_size, content_type(rel), request.method == "HEAD",
+                          {"Cache-Control": "no-cache"})
 
     async def api_route(request: Request) -> Response:
         return _not_found()
 
     async def front_route(request: Request) -> Response:
-        rel = request.path_params.get("path", "")
-        if "\0" in rel or "\\" in rel or any(p in ("..", ".") for p in rel.split("/")):
-            return _not_found()
+        rel = request.scope["path"].removeprefix("/")
+        parts = rel.split("/")
+        if "\0" in rel or "\\" in rel or any(p in ("..", ".") or p.startswith(".") for p in parts) \
+                or rel.endswith(".map"):
+            return _not_found()  # dotfiles and source maps are never served
+        head = request.method == "HEAD"
         if rel and not rel.endswith("/"):
-            file = _safe_file(front_root, rel, allow_symlinks=True)
-            if file is not None:
-                return FileResponse(file, media_type=content_type(rel))
-            if "." in rel.rsplit("/", 1)[-1]:
+            opened = open_regular(front_root, rel)
+            if opened is not None:
+                return FdResponse(opened[0], opened[1].st_size, content_type(rel), head)
+            if "." in parts[-1]:
                 return _not_found()  # a missing asset is a 404, not the app page
-        index = _safe_file(front_root, "index.html", allow_symlinks=True)
-        if index is None:
+        opened = open_regular(front_root, "index.html")
+        if opened is None:
             return _not_found()
-        return FileResponse(index, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+        return FdResponse(opened[0], opened[1].st_size, "text/html; charset=utf-8", head,
+                          {"Cache-Control": "no-cache"})
 
     routes = [
         Route("/data", api_route, methods=["GET", "HEAD"]),
@@ -190,6 +250,7 @@ def create_app(data_dir: Path, frontend_dir: Path, allowed_hosts: frozenset[str]
     ]
     app: ASGIApp = Starlette(routes=routes)
     app = HostCheck(app, allowed_hosts)
+    app = PathGuard(app)
     return SecurityHeaders(app)
 
 
@@ -225,12 +286,53 @@ def _bind_unix_socket(path: str) -> socket.socket:
     return sock
 
 
-def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
-          uds: str | None = None, allow_remote: bool = False) -> None:
-    import sys
+def socket_identity(path: str) -> tuple[int, int]:
+    st = os.lstat(path)
+    return st.st_dev, st.st_ino
 
+
+def unlink_if_ours(path: str, identity: tuple[int, int]) -> bool:
+    """Remove `path` only if it is still the socket this process bound (same device and inode)."""
+    try:
+        st = os.lstat(path)
+        if stat.S_ISSOCK(st.st_mode) and (st.st_dev, st.st_ino) == identity:
+            os.unlink(path)
+            return True
+    except OSError:
+        pass
+    return False
+
+
+class _Terminated(BaseException):
+    """SIGTERM, re-raised by uvicorn after its own shutdown; lets `finally` clean up."""
+
+
+def _on_sigterm(signum: int, frame: Any) -> None:
+    raise _Terminated()
+
+
+def _run_uvicorn(app: ASGIApp, what: str, **kwargs: Any) -> None:
+    """uvicorn.run, with its exits mapped to MentiError (it calls sys.exit(1) or sys.exit(3))."""
     import uvicorn
 
+    try:
+        uvicorn.run(app, log_level="warning", **kwargs)
+    except SystemExit as exc:
+        if exc.code not in (0, None):
+            raise MentiError(f"server failed to start on {what} (uvicorn exit {exc.code}); "
+                             "is the port or socket already in use?") from None
+    except OSError as exc:
+        raise MentiError(f"server failed on {what}: {exc}") from None
+
+
+def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
+          uds: str | None = None, allow_remote: bool = False) -> None:
+    import signal
+    import sys
+
+    host = host.strip("[]")  # accept [::1] as well as ::1
+    if uds is None and not 1 <= port <= 65535:
+        raise MentiError(f"port must be 1 to 65535, got {port}")
     if uds is None and not is_loopback(host) and not allow_remote:
         raise MentiError(
             f"refusing to listen on {host}: not a loopback address. The server has no login; "
@@ -240,18 +342,26 @@ def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: in
     if remote:
         print(f"warning: listening on {host}:{port} without authentication; the data folder is readable "
               "by anyone who can reach this port", file=sys.stderr)
-    if uds is not None:
-        sock = _bind_unix_socket(uds)
-        print(f"menti: serving on unix socket {uds}", file=sys.stderr)
-        try:
-            uvicorn.run(app, fd=sock.fileno(), log_level="warning")
-        finally:
-            sock.close()
+    try:
+        previous = signal.signal(signal.SIGTERM, _on_sigterm)
+    except ValueError:  # not the main thread
+        previous = None
+    try:
+        if uds is not None:
+            sock = _bind_unix_socket(uds)
+            identity = socket_identity(uds)
+            print(f"menti: serving on unix socket {uds}", file=sys.stderr)
             try:
-                os.unlink(uds)
-            except OSError:
-                pass
-    else:
-        shown = f"[{host}]" if ":" in host else host
-        print(f"menti: serving on http://{shown}:{port}/", file=sys.stderr)
-        uvicorn.run(app, host=host, port=port, log_level="warning")
+                _run_uvicorn(app, f"unix socket {uds}", fd=sock.fileno())
+            finally:
+                sock.close()
+                unlink_if_ours(uds, identity)
+        else:
+            shown = f"[{host}]" if ":" in host else host
+            print(f"menti: serving on http://{shown}:{port}/", file=sys.stderr)
+            _run_uvicorn(app, f"{shown}:{port}", host=host, port=port)
+    except _Terminated:
+        pass  # SIGTERM is a normal way to stop
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)

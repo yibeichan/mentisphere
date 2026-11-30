@@ -97,7 +97,7 @@ def parse_opacity(text: str) -> float:
 
 def format_opacity(opacity: float) -> str:
     """Fixed point, 3 decimals, ties rounded up (as JavaScript toFixed), no trailing zeros."""
-    fixed = str(Decimal(opacity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+    fixed = str(Decimal(opacity + 0.0).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
     return re.sub(r"\.?0+\Z", "", fixed) or "0"
 
 
@@ -145,6 +145,8 @@ def encode_view_state(state: ViewState) -> str:
 
 def normalize_base_url(base: str) -> str:
     """A base URL for links: http or https, a host, no query or fragment, path ends in `/`."""
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F or ch == "\\" for ch in base):
+        raise MentiError(f"base URL must not contain whitespace, control characters or backslashes, got {base!r}")
     try:
         parts = urlsplit(base)
         _ = parts.port
