@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+import json
+
+import pytest
+
+from conftest import add_regions, region
+from menti.aliases import load_aliases
+from menti.cli import main
+from menti.data import Data, MentiError
+from menti.resolve import resolve
+
+ALIAS_YAML = """
+aliases:
+  - term: dlPFC
+    ids: ["demo:L_1", "demo:R_1"]
+    citation: "Synthetic test fixture, not a real source"
+  - term: "Demo parcel 3"
+    ids: ["demo:L_1"]
+    citation: "Synthetic test fixture, not a real source"
+"""
+
+
+@pytest.fixture
+def aliases(tmp_path):
+    p = tmp_path / "aliases.yaml"
+    p.write_text(ALIAS_YAML)
+    return p
+
+
+def run(demo, aliases, term, atlas=None):
+    return resolve(Data(demo), term, load_aliases(aliases), atlas)[0]
+
+
+def test_exact_then_alias_then_fuzzy(demo, aliases):
+    cands = run(demo, aliases, "demo parcel 3")
+    types = [(c["id"], c["match_type"]) for c in cands]
+    assert types[0] == ("demo:R_1", "exact")
+    assert types[1] == ("demo:L_1", "alias")
+    assert cands[1]["alias_citation"] == "Synthetic test fixture, not a real source"
+    assert all(t != "demo:R_1" for t, _ in types[1:])
+
+
+def test_fuzzy_is_last_and_never_off_by_one(demo, aliases):
+    add_regions(demo, [region("demo", "L_10", "Demo parcel 10")])
+    ids = [c["id"] for c in run(demo, aliases, "parcel 1")]
+    assert "demo:L_1" in ids
+    assert "demo:L_10" not in ids and "demo:R_1" not in ids  # parcel 10 and parcel 3 differ in digits
+    near = {c["id"]: c["match_type"] for c in run(demo, aliases, "demo parcell 1")}
+    assert near == {"demo:L_1": "fuzzy"}
+
+
+def test_ambiguous_term_returns_all_candidates(demo, aliases):
+    add_regions(demo, [region("demo-sub", "L_1", "Demo block L1")])
+    cands = run(demo, aliases, "L_1")
+    assert [(c["id"], c["match_type"]) for c in cands] == [("demo:L_1", "exact"), ("demo-sub:L_1", "exact")]
+    alias = run(demo, aliases, "dlpfc")
+    assert {c["id"] for c in alias} == {"demo:L_1", "demo:R_1"}
+    assert all(c["match_type"] == "alias" for c in alias)
+
+
+def test_alias_without_citation_rejected(tmp_path):
+    p = tmp_path / "a.yaml"
+    p.write_text('aliases:\n  - term: x\n    ids: ["demo:L_1"]\n')
+    with pytest.raises(MentiError, match="no citation"):
+        load_aliases(p)
+    p.write_text('aliases:\n  - term: x\n    ids: ["demo:L_1"]\n    citation: "  "\n')
+    with pytest.raises(MentiError, match="no citation"):
+        load_aliases(p)
+
+
+def test_shipped_alias_table_is_empty():
+    assert load_aliases() == []
+
+
+def test_atlas_filter(demo, aliases):
+    add_regions(demo, [region("demo-sub", "L_1", "Demo block L1")])
+    assert [c["id"] for c in run(demo, aliases, "L_1", "demo")] == ["demo:L_1"]
+    assert [c["id"] for c in run(demo, aliases, "L_1", "demo-sub")] == ["demo-sub:L_1"]
+    with pytest.raises(MentiError, match="unknown atlas"):
+        run(demo, aliases, "L_1", "nope")
+
+
+def test_alias_to_missing_region_warns(demo, tmp_path):
+    p = tmp_path / "a.yaml"
+    p.write_text('aliases:\n  - term: ghost\n    ids: ["demo:L_99"]\n    citation: "c"\n')
+    cands, warns = resolve(Data(demo), "ghost", load_aliases(p))
+    assert cands == [] and "demo:L_99" in warns[0]
+
+
+def test_cli_json_schema_and_exit_codes(demo, aliases, capsys):
+    assert main(["--data", str(demo), "resolve", "dlPFC", "--aliases", str(aliases)]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert set(doc) == {"term", "atlas", "candidates", "warnings"}
+    assert set(doc["candidates"][0]) == {"id", "atlas", "label", "name", "hemisphere", "space",
+                                         "match_type", "matched_text", "score", "alias_citation"}
+    assert main(["--data", str(demo), "resolve", "zzzzzz"]) == 1
+    assert json.loads(capsys.readouterr().out)["candidates"] == []
+
+
+def test_cli_text_output(demo, capsys):
+    assert main(["resolve", "L_1", "--data", str(demo), "--text"]) == 0
+    assert capsys.readouterr().out.startswith("demo:L_1\tDemo parcel 1\tdemo\texact")

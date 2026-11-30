@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Reject data files, oversized files and private strings in tracked files.
 
 Stdlib only. Lists tracked files with `git ls-files`, then flags:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { create } from 'zustand'
 import { brainRegions, regionById } from '@/data/regions'
 import { decodeViewState, MAX_IDS, type DecodedViewState, type HemisphereChoice, type Surface, type UrlError, type ViewPreset } from '@/state/viewUrl'
