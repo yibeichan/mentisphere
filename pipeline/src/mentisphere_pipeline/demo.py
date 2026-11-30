@@ -221,25 +221,63 @@ def _tool_version(name: str) -> str:
 
 
 def resolve_created(created: str | None) -> str:
-    """Pinned timestamp from the argument or the environment, validated as ISO 8601."""
+    """Pinned timestamp (argument or environment): ISO 8601 with a timezone, written in UTC."""
     if created is None:
         created = os.environ.get(CREATED_ENV)
         source = f"${CREATED_ENV}"
     else:
         source = "--created"
     if created is None:
-        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        datetime.fromisoformat(created)
+        parsed = datetime.fromisoformat(created)
     except ValueError:
         raise ValueError(f"{source} is not an ISO 8601 timestamp: {created!r}") from None
-    return created
+    if parsed.tzinfo is None:
+        raise ValueError(f"{source} needs a timezone, for example 2026-01-01T00:00:00Z: {created!r}")
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def expected_paths() -> set[str]:
+    """Every file and folder (relative, POSIX) that build_demo writes."""
+    files = ["build-manifest.json", "catalog.json", f"labels/{SURFACE_ATLAS}/table.json",
+             f"labels/{VOLUME_ATLAS}/table.json", f"volumes/{VOLUME_ATLAS}/{SPACE}.nii.gz"]
+    for hemi in HEMIS:
+        files.append(f"labels/{SURFACE_ATLAS}/{TEMPLATE}/{hemi}.labels.bin")
+        for surface in SURFACES:
+            files += [f"surfaces/{TEMPLATE}/{hemi}.{surface}.glb",
+                      f"surfaces/{TEMPLATE}/{hemi}.{surface}.coords.bin"]
+    files += [f"subcortex/{VOLUME_ATLAS}/{label}.glb" for label, *_ in BLOBS]
+    paths = set(files)
+    for f in files:
+        parent = Path(f).parent
+        while str(parent) != ".":
+            paths.add(parent.as_posix())
+            parent = parent.parent
+    return paths
+
+
+def _foreign_entries(outdir: Path) -> list[str]:
+    """Entries under outdir outside the build-demo path set; symlinks count as foreign."""
+    known = expected_paths()
+    found: list[str] = []
+    stack = [outdir]
+    while stack:
+        for entry in sorted(os.scandir(stack.pop()), key=lambda e: e.name):
+            rel = Path(entry.path).relative_to(outdir).as_posix()
+            if entry.is_symlink() or rel not in known:
+                found.append(rel)
+            elif entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+    return sorted(found)
 
 
 def check_outdir(outdir: Path) -> None:
     """Refuse a non-empty folder unless it is an earlier demo build (never deletes anything)."""
-    if not outdir.exists():
+    if not os.path.lexists(outdir):
         return
+    if outdir.is_symlink() and not outdir.exists():
+        raise ValueError(f"{outdir} is a symbolic link to a missing path")
     if not outdir.is_dir():
         raise ValueError(f"{outdir} exists and is not a folder")
     if not any(outdir.iterdir()):
@@ -254,6 +292,25 @@ def check_outdir(outdir: Path) -> None:
             f"{outdir} is not empty and is not a demo build (no build-manifest.json with "
             '"demo": true); build-demo would overwrite catalog.json and build-manifest.json. '
             "Choose an empty or new folder.")
+    foreign = _foreign_entries(outdir)
+    if foreign:
+        shown = ", ".join(foreign[:5]) + (", ..." if len(foreign) > 5 else "")
+        raise ValueError(
+            f"{outdir} is a demo build folder but holds entries build-demo did not write "
+            f"({len(foreign)}): {shown}. Rebuilding would leave the folder out of step with its "
+            "catalog; choose an empty or new folder.")
+
+
+def _manifest(created_value: str, complete: bool) -> dict:
+    return {
+        "layout_version": LAYOUT_VERSION,
+        "demo": True,
+        "complete": complete,
+        "created": created_value,
+        "sources": {"demo-synthetic": {"version": "0", "sha256": None}},
+        "tools": {"mentisphere-pipeline": _tool_version("mentisphere-pipeline"),
+                  "numpy": _tool_version("numpy"), "nibabel": _tool_version("nibabel")},
+    }
 
 
 def build_demo(outdir: Path, created: str | None = None) -> dict:
@@ -261,6 +318,7 @@ def build_demo(outdir: Path, created: str | None = None) -> dict:
     outdir = Path(outdir)
     created_value = resolve_created(created)
     check_outdir(outdir)
+    _write_json(outdir / "build-manifest.json", _manifest(created_value, complete=False))
     unit, faces = icosphere(ICOSPHERE_LEVEL)
     regions: list[dict] = []
 
@@ -334,12 +392,5 @@ def build_demo(outdir: Path, created: str | None = None) -> dict:
         "regions": regions,
     }
     _write_json(outdir / "catalog.json", catalog)
-    _write_json(outdir / "build-manifest.json", {
-        "layout_version": LAYOUT_VERSION,
-        "demo": True,
-        "created": created_value,
-        "sources": {"demo-synthetic": {"version": "0", "sha256": None}},
-        "tools": {"mentisphere-pipeline": _tool_version("mentisphere-pipeline"),
-                  "numpy": _tool_version("numpy"), "nibabel": _tool_version("nibabel")},
-    })
+    _write_json(outdir / "build-manifest.json", _manifest(created_value, complete=True))
     return catalog

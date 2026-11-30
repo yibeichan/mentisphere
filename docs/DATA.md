@@ -82,7 +82,7 @@ A built data folder (`$MENTI_DATA`, or the demo folder below) has this layout, v
 
 ```
 <root>/
-  build-manifest.json   layout_version, demo flag, created (ISO 8601), sources, tools
+  build-manifest.json   layout_version, demo flag, complete flag (demo builds), created (UTC ISO 8601), sources, tools
   catalog.json          atlases and regions (id, name, hemisphere, space, centroid, counts)
   surfaces/<template>/<hemi>.<surface>.glb          hemi is L or R
   surfaces/<template>/<hemi>.<surface>.coords.bin   float32 little-endian, n_vertices x 3
@@ -103,4 +103,4 @@ cd pipeline
 uv run menti-pipeline build-demo <outdir>
 ```
 
-The output is deterministic: running the command twice gives byte-identical files on the same dependency versions (numpy and nibabel versions are recorded in `build-manifest.json`). The one value that changes is `created` in `build-manifest.json`. Pin it with `--created 2026-01-01T00:00:00Z` or the `MENTI_DEMO_CREATED` environment variable. Centroids and vertex and voxel counts in `catalog.json` are computed from the generated arrays. `build-demo` refuses a non-empty folder unless it already holds a demo build (`build-manifest.json` with `"demo": true`), and never deletes files. `--created` and `MENTI_DEMO_CREATED` must be ISO 8601 timestamps; an empty value is an error. Write the output outside git; the data guard rejects `.glb`, `.bin` and `.nii.gz` files.
+The output is deterministic: running the command twice gives byte-identical files on the same dependency versions (numpy and nibabel versions are recorded in `build-manifest.json`). The one value that changes is `created` in `build-manifest.json`. Pin it with `--created 2026-01-01T00:00:00Z` or the `MENTI_DEMO_CREATED` environment variable. Centroids and vertex and voxel counts in `catalog.json` are computed from the generated arrays. `build-demo` refuses a non-empty folder unless it already holds a demo build (`build-manifest.json` with `"demo": true`) and nothing else: any entry outside the set of paths it writes (a symbolic link counts as foreign) makes it refuse and list up to five of them. It never deletes files, so use a new folder when it refuses. It writes a provisional `build-manifest.json` with `"complete": false` first and the final one with `"complete": true` last, so an interrupted build is still recognised and can be rebuilt. `--created` and `MENTI_DEMO_CREATED` must be ISO 8601 timestamps with a timezone (for example `2026-01-01T00:00:00Z`); the manifest stores them in UTC as `YYYY-MM-DDTHH:MM:SSZ`. Naive times, date-only values and an empty value are errors. Write the output outside git; the data guard rejects `.glb`, `.bin` and `.nii.gz` files.

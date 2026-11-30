@@ -251,3 +251,115 @@ def test_nifti_qform_matches_sform(demo):
     s, scode = img.get_sform(coded=True)
     assert qcode == 2 and scode == 2
     assert np.allclose(q, s, atol=1e-5)
+
+
+def test_expected_paths_match_a_build(demo):
+    from mentisphere_pipeline.demo import expected_paths
+    actual = {p.relative_to(demo).as_posix() for p in demo.rglob("*")}
+    assert actual == expected_paths()
+
+
+def test_manifest_complete_flag(demo):
+    assert json.loads((demo / "build-manifest.json").read_text())["complete"] is True
+
+
+def test_extra_file_refused_and_untouched(demo, tmp_path, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    (out / "subcortex" / "demo-sub" / "blob_9.glb").write_bytes(b"x")
+    (out / "surfaces" / "demo-surf" / "L.pial.glb").write_bytes(b"y")
+    before = snapshot(out)
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    err = capsys.readouterr().err
+    assert "blob_9.glb" in err and "L.pial.glb" in err
+    assert snapshot(out) == before
+
+
+def test_extra_directory_refused_and_untouched(tmp_path, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    (out / "labels" / "other-atlas").mkdir()
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    assert "labels/other-atlas" in capsys.readouterr().err
+    assert (out / "labels" / "other-atlas").is_dir()
+
+
+def test_error_lists_at_most_five_paths(tmp_path, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    for i in range(8):
+        (out / f"extra{i}.txt").write_text("x")
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    err = capsys.readouterr().err
+    assert err.count("extra") == 5 and "(8)" in err
+
+
+def test_symlink_inside_is_foreign(tmp_path):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    target = tmp_path / "elsewhere"
+    target.write_text("keep")
+    (out / "labels" / "link").symlink_to(target)
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    assert target.read_text() == "keep"
+    # a known path replaced by a symlink is foreign too
+    (out / "labels" / "link").unlink()
+    (out / "catalog.json").unlink()
+    (out / "catalog.json").symlink_to(target)
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+
+
+def test_interrupted_build_is_rebuildable(demo, tmp_path):
+    out = tmp_path / "o"
+    (out / "surfaces" / "demo-surf").mkdir(parents=True)
+    (out / "surfaces" / "demo-surf" / "L.midthickness.glb").write_bytes(b"partial")
+    (out / "build-manifest.json").write_text(json.dumps({"demo": True, "complete": False}))
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    assert snapshot(out) == snapshot(demo)
+
+
+def test_provisional_manifest_written_first(tmp_path, monkeypatch):
+    import mentisphere_pipeline.demo as d
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(d, "write_glb", boom)
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    manifest = json.loads((out / "build-manifest.json").read_text())
+    assert manifest["demo"] is True and manifest["complete"] is False
+    assert not (out / "catalog.json").exists()
+    monkeypatch.undo()
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    assert json.loads((out / "build-manifest.json").read_text())["complete"] is True
+
+
+@pytest.mark.parametrize("bad", ["2026-01-01", "2026-01-01T00:00:00", "2026-01-01 12:30"])
+def test_naive_created_rejected(tmp_path, bad, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", bad]) == 1
+    assert "timezone" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_naive_env_created_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTI_DEMO_CREATED", "2026-01-01T00:00:00")
+    assert main(["build-demo", str(tmp_path / "o")]) == 1
+
+
+@pytest.mark.parametrize("given,expected", [
+    ("2026-01-01T05:30:00+05:30", "2026-01-01T00:00:00Z"),
+    ("2026-01-01T00:00:00.123456Z", "2026-01-01T00:00:00Z"),
+    ("2025-12-31T19:00:00-05:00", "2026-01-01T00:00:00Z"),
+    ("2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00Z"),
+])
+def test_created_normalized_to_utc(tmp_path, given, expected):
+    assert main(["build-demo", str(tmp_path / "o"), "--created", given]) == 0
+    assert json.loads((tmp_path / "o" / "build-manifest.json").read_text())["created"] == expected
+
+
+def test_dangling_symlink_outdir(tmp_path, capsys):
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path / "missing")
+    assert main(["build-demo", str(link), "--created", CREATED]) == 1
+    assert "symbolic link to a missing path" in capsys.readouterr().err
+    assert not (tmp_path / "missing").exists()
