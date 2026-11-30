@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import filecmp
 import gzip
 import json
@@ -398,3 +399,8 @@ def test_out_of_range_created_exits_cleanly(tmp_path, bad, capsys):
     assert main(["build-demo", str(out), "--created", bad]) == 1
     assert "date range" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_demo_atlas_license_is_spdx_id(demo):
+    cat = json.loads((demo / "catalog.json").read_text())
+    assert [a["license"] for a in cat["atlases"]] == ["Apache-2.0", "Apache-2.0"]
