@@ -35,7 +35,8 @@ def vol_result(demo, xyz, **kw):
 def test_malformed_catalog_is_exit_2(demo, capsys, name, content):
     write_json(demo / name, content)
     assert main(["--data", str(demo), "resolve", "x"]) == 2
-    assert json.loads(capsys.readouterr().out)["error"]
+    msg = json.loads(capsys.readouterr().out)["error"]
+    assert msg and not msg.startswith("unexpected")  # a validation message, not a caught crash
 
 
 def test_table_row_without_index_is_a_per_atlas_error(demo, capsys):
@@ -80,7 +81,8 @@ def test_manifest_missing_or_without_complete_field(demo, capsys):
     del m["complete"]
     write_json(demo / "build-manifest.json", m)
     assert main(["--data", str(demo), "resolve", "L_1"]) == 2
-    assert "complete" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "boolean 'complete'" in err and "unexpected" not in err
     (demo / "build-manifest.json").unlink()
     assert main(["--data", str(demo), "resolve", "L_1"]) == 2
     assert "build-manifest.json" in capsys.readouterr().err
