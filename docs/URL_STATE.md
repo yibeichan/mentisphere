@@ -90,19 +90,23 @@ The viewer lists these problems in a dismissible notice (as plain text) and keep
 in the store as `urlErrors`. If a later change cannot be encoded (more than 500 ids, for example) the viewer stops updating the URL and says so in the same notice. The first change to the view state after load rewrites
 the URL in canonical form, keeping unknown parameters.
 
-## Current proxy viewer
+## What the viewer does with the fields
 
-Until real atlases load, the 12 proxy regions appear as `proxy:<region id>` (for
-example `proxy:hippocampus`). The viewer selects the first such id on load. Selecting
-another region replaces the previously selected proxy id where it stood, or appends
-it, and leaves every other id in place. If the new id is already listed, the previous
-selection is removed so a reload selects the last choice. At 500 ids a new selection
-replaces the last id instead of appending. Deselecting removes only the selected id.
+`atlas` picks the surface atlas that colors the brain (an atlas the data folder does not
+have is reported and the first surface atlas is shown). `surface`, `view` and `hemi` set
+the geometry and camera. Selecting a region by click or search replaces every id of the
+drawn atlas with the chosen one and leaves ids of other atlases in place; clicking the
+background clears only the drawn atlas's ids. At 500 ids a new selection replaces the
+last id instead of appending. Ids that name no region of the drawn atlas are kept in the
+URL and harmless.
 
-The existing camera presets map as follows: Left and Right are `view=lateral` with
-`hemi=left` or `hemi=right`; Top, Front and Back are `superior`, `anterior` and
-`posterior` with `hemi=both`. Free means no preset and leaves `view` and `hemi` as
-they are. Views the proxy viewer cannot show (`medial`, `inferior`) stay in the URL
-and the store and highlight Free, so a reload of such a link shows Free. The fields
-`atlas`, `surface`, `overlay` and `opacity` are held in the store; nothing renders
-them yet.
+A medial view with both hemispheres hides the right hemisphere so the left hemisphere's
+inner wall is visible; `hemi` stays `both`. `overlay` and `opacity` are held in the
+store; nothing renders them yet.
+
+## Links from the placeholder viewer
+
+Earlier versions drew 12 placeholder regions and wrote them as `proxy:<region id>` (for
+example `proxy:hippocampus`). Those regions no longer exist. The decoder drops such ids,
+lists each one in the notice as ignored, and reads the rest of the link normally; the
+next change to the view rewrites the URL without them.

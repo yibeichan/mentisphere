@@ -106,7 +106,7 @@ export function dataMiddleware(root: string | null): Connect.NextHandleFunction 
  * a missing folder or a non-folder serves nothing.
  */
 export function describeRoot(configured: string, repoRoot: string): { root: string | null; message: string } {
-  if (!configured) return { root: null, message: 'MENTI_DATA is not set: /data/ answers 404 and the app shows its placeholder regions' }
+  if (!configured) return { root: null, message: 'MENTI_DATA is not set: /data/ answers 404 and the app shows its no-data page' }
   const root = path.resolve(repoRoot, configured)
   let isDirectory = false
   try {

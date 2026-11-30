@@ -16,11 +16,11 @@ const table = parseTable(
 
 describe('idsWithAtlasSelection', () => {
   it('replaces the ids of the atlas and keeps the others', () => {
-    expect(idsWithAtlasSelection(['demo:L_1', 'proxy:amygdala'], 'demo', 'demo:R_1')).toEqual(['proxy:amygdala', 'demo:R_1'])
+    expect(idsWithAtlasSelection(['demo:L_1', 'other:amygdala'], 'demo', 'demo:R_1')).toEqual(['other:amygdala', 'demo:R_1'])
   })
 
   it('clears only the ids of the atlas', () => {
-    expect(idsWithAtlasSelection(['demo:L_1', 'proxy:amygdala', 'demo:R_1'], 'demo', null)).toEqual(['proxy:amygdala'])
+    expect(idsWithAtlasSelection(['demo:L_1', 'other:amygdala', 'demo:R_1'], 'demo', null)).toEqual(['other:amygdala'])
   })
 
   it('does not treat a longer atlas key with the same prefix as the atlas', () => {

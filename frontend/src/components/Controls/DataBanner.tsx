@@ -24,11 +24,6 @@ function DataBanner() {
           {`Not drawn: the data folder is served but cannot be used: ${index.message}. Fix or rebuild the folder (see docs/DATA.md).`}
         </div>
       ) : null}
-      {index.status === 'unavailable' ? (
-        <div role="status" aria-label="Data notice" className={`${box} border-b border-amber-300 bg-amber-50 text-amber-950`}>
-          {`No data folder is available (${index.reason}), so the 12 placeholder regions are shown. To view real anatomy, build a data folder and start the app with MENTI_DATA set to it; see docs/DATA.md.`}
-        </div>
-      ) : null}
       {source?.manifest.demo ? (
         <div role="status" aria-label="Demo data" className={`${box} border-b border-violet-300 bg-violet-50 text-violet-950`}>
           This is synthetic demo data: generated shapes with made-up parcel names, not real anatomy. To view real brain

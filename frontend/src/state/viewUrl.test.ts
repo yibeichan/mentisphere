@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
-import { idsWithSelection } from '@/store/brainStore'
-import { presetToView, viewToPreset } from './viewMapping'
 import {
   DEFAULT_VIEW_STATE,
-  MAX_IDS,
   decodeViewState,
   encodeViewState,
   overlayPathError,
@@ -13,7 +10,7 @@ import {
 
 const full: ViewState = {
   atlas: 'schaefer400-7',
-  ids: ['schaefer400-7:LH_Vis_1', 'hcpmmp:L_V1.a', 'dkt:ctx-lh-insula', 'proxy:basal-ganglia'],
+  ids: ['schaefer400-7:LH_Vis_1', 'hcpmmp:L_V1.a', 'dkt:ctx-lh-insula', 'dkt:ctx-rh-insula'],
   surface: 'veryinflated',
   view: 'medial',
   hemi: 'left',
@@ -187,20 +184,6 @@ describe('invalid values fall back without throwing', () => {
   })
 })
 
-describe('proxy viewer mapping', () => {
-  it('maps every preset the proxy viewer offers back to itself', () => {
-    for (const preset of ['free', 'left', 'right', 'superior', 'anterior', 'posterior'] as const) {
-      const { view, hemi } = presetToView(preset)
-      expect(viewToPreset(view, hemi)).toBe(preset)
-    }
-  })
-
-  it('falls back to free for views the proxy viewer cannot show', () => {
-    expect(viewToPreset('medial', 'left')).toBe('free')
-    expect(viewToPreset('inferior', 'both')).toBe('free')
-  })
-})
-
 describe('raw percent-encoded overlay queries', () => {
   it.each(['overlay=%2e%2e/x.nii', 'overlay=..%2fx', 'overlay=%252e%252e/x', 'overlay=a%2e%2e/x', 'overlay=%FF.nii'])(
     'rejects %s',
@@ -306,39 +289,6 @@ describe('unknown parameters and read-only versions', () => {
   })
 })
 
-describe('idsWithSelection', () => {
-  it('drops the previous selection when the new id is already listed', () => {
-    expect(idsWithSelection(['proxy:amygdala', 'hcpmmp:L_V1', 'proxy:thalamus'], 'amygdala', 'thalamus')).toEqual([
-      'hcpmmp:L_V1',
-      'proxy:thalamus',
-    ])
-  })
-
-  it('replaces the last id instead of appending at the id cap', () => {
-    const ids = Array.from({ length: MAX_IDS }, (_, i) => `a:x${i}`)
-    const next = idsWithSelection(ids, null, 'hippocampus')
-    expect(next).toHaveLength(MAX_IDS)
-    expect(next[MAX_IDS - 1]).toBe('proxy:hippocampus')
-    expect(next.slice(0, MAX_IDS - 1)).toEqual(ids.slice(0, MAX_IDS - 1))
-    expect(() => encodeViewState({ ids: next })).not.toThrow()
-  })
-
-  it('appends when nothing was selected, keeping other ids and their order', () => {
-    expect(idsWithSelection(['a:x', 'b:y'], null, 'hippocampus')).toEqual(['a:x', 'b:y', 'proxy:hippocampus'])
-  })
-
-  it('replaces the previous selection in place', () => {
-    expect(idsWithSelection(['proxy:amygdala', 'a:x'], 'amygdala', 'hippocampus')).toEqual([
-      'proxy:hippocampus',
-      'a:x',
-    ])
-  })
-
-  it('removes only the previous selection on deselect', () => {
-    expect(idsWithSelection(['a:x', 'proxy:amygdala', 'proxy:insula'], 'amygdala', null)).toEqual(['a:x', 'proxy:insula'])
-  })
-})
-
 describe('raw preservation of unknown parameters', () => {
   it('keeps the original text, not a re-encoding of the decoded value', () => {
     const decoded = decodeViewState('foo=%FF&b+c=x%2By&view=posterior&%76iew=x')
@@ -348,5 +298,20 @@ describe('raw preservation of unknown parameters', () => {
 
   it('does not treat an escaped known name as unknown', () => {
     expect(decodeViewState('%76iew=superior').unknown).toEqual([])
+  })
+})
+
+describe('ids from the removed placeholder regions', () => {
+  it('are dropped with a notice and do not stop the rest of the link from loading', () => {
+    const decoded = decodeViewState('v=1&ids=proxy:hippocampus,demo:L_1,proxy:insula&view=medial')
+    expect(decoded.state.ids).toEqual(['demo:L_1'])
+    expect(decoded.state.view).toBe('medial')
+    expect(decoded.errors.map((e) => e.param)).toEqual(['ids', 'ids'])
+    expect(decoded.errors[0].message).toContain('proxy:hippocampus')
+    expect(decoded.errors[0].message).toContain('ignored')
+  })
+
+  it('leave an id of another atlas whose key only starts with proxy', () => {
+    expect(decodeViewState('ids=proxy2:a').state.ids).toEqual(['proxy2:a'])
   })
 })

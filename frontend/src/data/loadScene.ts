@@ -86,7 +86,7 @@ export async function loadIndex(): Promise<{ manifest: BuildManifest; catalog: C
     const reasons = [manifestResult.reason, catalogResult.reason]
     const broken = reasons.find((reason) => !(reason instanceof DataUnavailable))
     if (broken) throw broken
-    throw reasons[0]
+    throw reasons.find((reason) => reason instanceof DataUnavailable && reason.network) ?? reasons[0]
   }
   if (manifestResult.status === 'rejected') {
     throw manifestResult.reason instanceof DataUnavailable
