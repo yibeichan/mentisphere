@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+[project]
+name = "menti"
+version = "0.1.0"
+description = "Agent-facing command-line lookups for MentiSphere: resolve region names and coordinates to atlas parcels"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "nibabel>=5",
+    "pyyaml>=6,<7",
+    "starlette>=1.10.0",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+menti = "menti.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/menti"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
