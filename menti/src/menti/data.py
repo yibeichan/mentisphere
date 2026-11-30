@@ -49,36 +49,46 @@ class Atlas:
 class Data:
     def __init__(self, root: Path):
         self.root = root
+        manifest = _read_json(root / "build-manifest.json")
+        if not isinstance(manifest, dict):
+            raise MentiError("build-manifest.json is not a JSON object")
+        if manifest.get("layout_version") != LAYOUT_VERSION:
+            raise MentiError(
+                f"unsupported layout_version {manifest.get('layout_version')!r} in "
+                f"build-manifest.json (expected {LAYOUT_VERSION})"
+            )
+        if "complete" not in manifest or not isinstance(manifest["complete"], bool):
+            raise MentiError("build-manifest.json has no boolean 'complete' field")
+        if not manifest["complete"]:
+            raise MentiError(
+                f"data folder {root} is an unfinished build (complete is false); rebuild it"
+            )
         catalog = _read_json(root / "catalog.json")
+        if not isinstance(catalog, dict):
+            raise MentiError("catalog.json is not a JSON object")
         if catalog.get("layout_version") != LAYOUT_VERSION:
             raise MentiError(
                 f"unsupported layout_version {catalog.get('layout_version')!r} "
                 f"in {root / 'catalog.json'} (expected {LAYOUT_VERSION})"
             )
         self.demo = bool(catalog.get("demo"))
-        try:
-            self.atlases = {
-                a["key"]: Atlas(
-                    a["key"], a.get("name") or a["key"], a["kind"],
-                    a.get("template"), a["space"], a.get("citation"),
-                )
-                for a in catalog["atlases"]
-            }
-            self.regions: list[dict[str, Any]] = list(catalog["regions"])
-        except KeyError as exc:
-            raise MentiError(f"catalog.json lacks field {exc}") from None
-        for atlas in self.atlases.values():
-            if atlas.kind not in ("surface", "volume"):
-                raise MentiError(f"atlas {atlas.key}: unknown kind {atlas.kind!r}")
-            if atlas.kind == "surface" and not atlas.template:
-                raise MentiError(f"surface atlas {atlas.key} has no template")
+        self.atlases, self.regions = _parse_catalog(catalog)
 
     def table(self, atlas: str) -> dict[int, dict[str, Any]]:
         """Label table by index. Duplicate indices are a data error."""
-        rows = _read_json(self.root / "labels" / atlas / "table.json")
+        path = self.root / "labels" / atlas / "table.json"
+        rows = _read_json(path)
+        if not isinstance(rows, list):
+            raise MentiError(f"{path} is not a JSON list")
         out: dict[int, dict[str, Any]] = {}
         for row in rows:
-            idx = int(row["index"])
+            if not isinstance(row, dict) or not all(
+                    k in row for k in ("index", "label", "id", "name")):
+                raise MentiError(f"{path}: every row needs index, label, id and name")
+            try:
+                idx = int(row["index"])
+            except (TypeError, ValueError):
+                raise MentiError(f"{path}: non-integer index {row['index']!r}") from None
             if idx in out:
                 raise MentiError(f"atlas {atlas}: duplicate label index {idx} in table.json")
             if row.get("hemisphere") not in ("L", "R", None):
@@ -103,3 +113,23 @@ class Data:
 
     def volume_path(self, atlas: str, space: str) -> Path:
         return self.root / "volumes" / atlas / f"{space}.nii.gz"
+
+
+def _parse_catalog(catalog: dict[str, Any]) -> tuple[dict[str, Atlas], list[dict[str, Any]]]:
+    atlases_raw, regions = catalog.get("atlases"), catalog.get("regions")
+    if not isinstance(atlases_raw, list) or not isinstance(regions, list):
+        raise MentiError("catalog.json needs 'atlases' and 'regions' lists")
+    atlases: dict[str, Atlas] = {}
+    for a in atlases_raw:
+        if not isinstance(a, dict) or not all(k in a for k in ("key", "kind", "space")):
+            raise MentiError("catalog.json: every atlas needs key, kind and space")
+        atlases[a["key"]] = Atlas(a["key"], a.get("name") or a["key"], a["kind"],
+                                  a.get("template"), a["space"], a.get("citation"))
+        if a["kind"] not in ("surface", "volume"):
+            raise MentiError(f"atlas {a['key']}: unknown kind {a['kind']!r}")
+        if a["kind"] == "surface" and not a.get("template"):
+            raise MentiError(f"surface atlas {a['key']} has no template")
+    for r in regions:
+        if not isinstance(r, dict) or not all(k in r for k in ("id", "atlas", "label", "name")):
+            raise MentiError("catalog.json: every region needs id, atlas, label and name")
+    return atlases, regions

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ from .data import Data, MentiError, resolve_data_dir
 from .lookup import DEFAULT_MAX_DISTANCE, DEFAULT_MIDLINE_MARGIN, lookup
 from .resolve import resolve
 
-EXIT_OK, EXIT_NO_MATCH, EXIT_ERROR, EXIT_OUT_OF_BRAIN = 0, 1, 2, 3
+EXIT_OK, EXIT_NO_MATCH, EXIT_ERROR, EXIT_NO_LABEL_IN_RANGE = 0, 1, 2, 3
 
 _NEG_XYZ = re.compile(r"-[\d.][^\s]*,[^\s]*")
 
@@ -42,12 +43,22 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("xyz", help="X,Y,Z in mm")
     a.add_argument("--space", required=True, help="coordinate space of the point")
     a.add_argument("--atlas", metavar="K", help="only this atlas key")
-    a.add_argument("--max-distance", type=float, default=DEFAULT_MAX_DISTANCE, metavar="MM",
+    a.add_argument("--max-distance", type=nonneg_float, default=DEFAULT_MAX_DISTANCE, metavar="MM",
                    help=f"farthest vertex or voxel that counts as under the point (default {DEFAULT_MAX_DISTANCE:g})")
-    a.add_argument("--midline-margin", type=float, default=DEFAULT_MIDLINE_MARGIN, metavar="MM",
+    a.add_argument("--midline-margin", type=nonneg_float, default=DEFAULT_MIDLINE_MARGIN, metavar="MM",
                    help="L and R vertices closer than this difference make the hemisphere "
                         f"ambiguous (default {DEFAULT_MIDLINE_MARGIN:g})")
     return ap
+
+
+def nonneg_float(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not math.isfinite(v) or v < 0:
+        raise argparse.ArgumentTypeError(f"must be a finite number >= 0, got {text!r}")
+    return v
 
 
 def parse_xyz(text: str) -> tuple[float, float, float]:
@@ -85,7 +96,7 @@ def _text_at(doc: dict[str, Any]) -> str:
             if r["hemisphere"]:
                 head += f" hemisphere {r['hemisphere']}"
             head += f", {r['distance_mm']:.2f} mm"
-        elif r["status"] == "nearest":
+        elif r["status"] == "nearest" and r["nearest"]:
             head += f" {_desc(r['nearest'])}"
             if r["distance_mm"] is not None:
                 head += f", {r['distance_mm']:.2f} mm"
@@ -96,8 +107,8 @@ def _text_at(doc: dict[str, Any]) -> str:
             what = c["label"] or c["nearest"]
             lines.append(f"    candidate {c['hemisphere']}: {c['status']} {_desc(what)}")
     lines += [f"warning: {w}" for w in doc["warnings"]]
-    if doc["out_of_brain"]:
-        lines.append("out of brain: no atlas has a label or surface within range")
+    if doc["no_label_in_range"]:
+        lines.append("no label in range: no queried atlas has a label, surface vertex or voxel within range")
     return "\n".join(lines)
 
 
@@ -110,8 +121,10 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], str, int]:
         return doc, _text_resolve(doc), EXIT_OK if cands else EXIT_NO_MATCH
     doc = lookup(data, parse_xyz(args.xyz), args.space, args.max_distance,
                  args.midline_margin, args.atlas)
-    if doc["out_of_brain"]:
-        code = EXIT_OUT_OF_BRAIN
+    if doc["errors"]:
+        code = EXIT_ERROR
+    elif doc["no_label_in_range"]:
+        code = EXIT_NO_LABEL_IN_RANGE
     elif any(r["status"] in ("label", "ambiguous") for r in doc["results"]):
         code = EXIT_OK
     else:
@@ -126,13 +139,18 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         doc, text, code = run(args)
-    except MentiError as exc:
+    except Exception as exc:  # any failure is exit 2, never 1 (no match)
+        if not isinstance(exc, MentiError):
+            exc = MentiError(f"unexpected {type(exc).__name__}: {exc}")
         if getattr(args, "text", False):
             print(f"menti: error: {exc}", file=sys.stderr)
         else:
             print(json.dumps({"error": str(exc)}))
             print(f"menti: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    if args.command == "resolve" and getattr(args, "text", False):
+        for w in doc["warnings"]:
+            print(f"warning: {w}", file=sys.stderr)
     print(text if getattr(args, "text", False) else json.dumps(doc, indent=2))
     return code
 

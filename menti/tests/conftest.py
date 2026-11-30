@@ -55,7 +55,7 @@ def build_demo(root: Path) -> Path:
                             "hemisphere": row["hemisphere"], "space": space,
                             "centroid": [0, 0, 0], "n_vertices": None, "n_voxels": None})
     write_json(root / "catalog.json", {
-        "layout_version": 0, "demo": True,
+        "layout_version": 0, "demo": True, "complete": True,
         "atlases": [
             {"key": "demo", "name": "Demo surface atlas", "kind": "surface", "template": "demo-surf",
              "space": "demo", "citation": None, "license": None},
@@ -64,7 +64,7 @@ def build_demo(root: Path) -> Path:
         ],
         "regions": regions,
     })
-    write_json(root / "build-manifest.json", {"layout_version": 0, "demo": True,
+    write_json(root / "build-manifest.json", {"layout_version": 0, "demo": True, "complete": True,
                                               "created": "2026-01-01T00:00:00Z", "sources": {}, "tools": {}})
     return root
 

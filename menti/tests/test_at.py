@@ -46,15 +46,16 @@ def test_unlabeled_vertex_reports_nearest_label_and_distance(demo):
     res = r["demo"]
     assert res["status"] == "nearest" and res["label"] is None
     assert res["nearest"]["id"] == "demo:L_1" and res["distance_mm"] == pytest.approx(3.0)
-    assert res["in_range"] is True
+    assert res["in_range"] is True and res["reason"] == "nearest vertex is unlabeled"
 
 
 def test_beyond_max_distance_is_nearest_not_label(demo):
     doc, r = at(demo, (-10, 0, 0))
     assert r["demo"]["status"] == "nearest" and r["demo"]["in_range"] is False
-    assert r["demo"]["nearest"]["id"] == "demo:L_1"
-    assert r["demo-sub"]["status"] == "outside"
-    assert doc["out_of_brain"] is True
+    assert r["demo"]["nearest"] is None and r["demo"]["distance_mm"] is None  # capped at max distance
+    assert "beyond 3 mm" in r["demo"]["reason"]
+    assert r["demo-sub"]["status"] == "outside_volume"
+    assert doc["no_label_in_range"] is True
 
 
 def test_volume_known_affine(demo):
@@ -74,16 +75,15 @@ def test_volume_known_affine(demo):
 
 def test_volume_outside(demo):
     doc, r = at(demo, (100, 0, 0))
-    assert r["demo-sub"]["status"] == "outside" and r["demo-sub"]["in_range"] is False
+    assert r["demo-sub"]["status"] == "outside_volume" and r["demo-sub"]["in_range"] is False
     _, r = at(demo, (-11.1, 20, 5))  # i = -0.55 rounds to -1: outside
-    assert r["demo-sub"]["status"] == "outside"
+    assert r["demo-sub"]["status"] == "outside_volume"
 
 
 def test_wrong_space_atlas_is_skipped(demo):
-    doc, r = at(demo, (-2, 0.2, 0), space="other")
-    assert {x["status"] for x in doc["results"]} == {"skipped"}
-    assert "no transform" in r["demo"]["reason"] and r["demo"]["queried_space"] is None
-    assert doc["out_of_brain"] is False
+    for bad in ("other", "Demo", "DEMO", " demo", "demo "):  # exact match only, no normalizing
+        with pytest.raises(MentiError, match="no atlas is in space .*available: demo"):
+            at(demo, (-2, 0.2, 0), space=bad)
     cat = json.loads((demo / "catalog.json").read_text())
     cat["atlases"][1]["space"] = "other"
     write_json(demo / "catalog.json", cat)
@@ -96,36 +96,38 @@ def test_hemisphere_mismatch_in_table_is_a_data_error(demo):
     table = json.loads((demo / "labels/demo/table.json").read_text())
     table[0]["hemisphere"] = "R"
     write_json(demo / "labels/demo/table.json", table)
-    with pytest.raises(MentiError, match="sits in the L label file"):
-        at(demo, (-2, 0.2, 0))
+    _, r = at(demo, (-2, 0.2, 0))
+    assert r["demo"]["status"] == "error" and "sits in the L label file" in r["demo"]["reason"]
+    assert r["demo-sub"]["status"] == "outside_volume"  # other atlases still answer
 
 
 def test_label_index_missing_from_table_is_a_data_error(demo):
     table = json.loads((demo / "labels/demo/table.json").read_text())
     write_json(demo / "labels/demo/table.json", table[1:])
-    with pytest.raises(MentiError, match="not in table.json"):
-        at(demo, (-2, 0.2, 0))
+    _, r = at(demo, (-2, 0.2, 0))
+    assert r["demo"]["status"] == "error" and "not in table.json" in r["demo"]["reason"]
 
 
 def test_cli_json_schema(demo, capsys):
     assert main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo"]) == 0
     doc = json.loads(capsys.readouterr().out)
-    assert set(doc) == {"query", "results", "warnings", "out_of_brain"}
+    assert set(doc) == {"query", "results", "warnings", "errors", "no_label_in_range"}
     assert set(doc["query"]) == {"xyz", "space", "max_distance_mm", "midline_margin_mm"}
     keys = {"atlas", "name", "kind", "space", "queried_space", "status", "in_range", "hemisphere",
             "label", "nearest", "distance_mm", "nearest_vertex_mm", "candidates", "reason", "transform"}
     assert all(set(r) == keys for r in doc["results"])
     assert set(doc["results"][0]["label"] if doc["results"][0]["label"] else {}) <= {
         "id", "label", "index", "name", "hemisphere"}
-    assert doc["warnings"] == [] and doc["out_of_brain"] is False
+    assert doc["warnings"] == [] and doc["errors"] == [] and doc["no_label_in_range"] is False
 
 
 def test_cli_exit_codes(demo, capsys):
     base = ["--data", str(demo), "at"]
     assert main(base + ["100,100,100", "--space", "demo"]) == 3          # out of brain
     assert main(base + ["-5,0,0", "--space", "demo", "--atlas", "demo"]) == 1  # unlabeled only
-    assert main(base + ["-2,0,0", "--space", "other"]) == 1              # everything skipped
     capsys.readouterr()
+    assert main(base + ["-2,0,0", "--space", "other"]) == 2              # space matches no atlas
+    assert "available: demo" in capsys.readouterr().err
     assert main(base + ["1,2", "--space", "demo"]) == 2                  # bad coordinate
     assert json.loads(capsys.readouterr().out)["error"]
 
@@ -135,7 +137,7 @@ def test_cli_text_output(demo, capsys):
     out = capsys.readouterr().out
     assert "demo [surface, space demo]: label demo:L_1" in out
     assert main(["at", "100,0,0", "--space", "demo", "--data", str(demo), "--text"]) == 3
-    assert "out of brain" in capsys.readouterr().out
+    assert "no label in range" in capsys.readouterr().out
 
 
 def test_parse_xyz():
@@ -168,6 +170,6 @@ def test_labeled_vertex_beyond_max_distance_is_not_a_label(demo):
     _, r = at(demo, (-10, 10, 0))  # nearest vertex (-2,10,0) has label 2, 8 mm away
     res = r["demo"]
     assert res["status"] == "nearest" and res["label"] is None and res["in_range"] is False
-    assert res["nearest"]["id"] == "demo:L_2" and res["distance_mm"] == pytest.approx(8.0)
+    assert res["nearest"] is None and res["nearest_vertex_mm"] == pytest.approx(8.0)
     _, r = at(demo, (-10, 10, 0), max_distance=9.0)
     assert r["demo"]["status"] == "label" and r["demo"]["label"]["id"] == "demo:L_2"

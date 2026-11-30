@@ -16,10 +16,13 @@ Hemisphere rule for surfaces (point near the midline):
 
 Distance rule: a nearest vertex farther than `max_distance` mm is out of range.
 When the nearest vertex is unlabeled (0) or out of range, the result is status
-"nearest": the closest labeled vertex and its distance, not a label.
+"nearest": the closest labeled vertex within `max_distance` and its distance, not a
+label, with a reason. A broken atlas is reported per atlas with status "error".
 """
 from __future__ import annotations
 
+import itertools
+import math
 from typing import Any
 
 import nibabel as nib
@@ -70,7 +73,7 @@ def _surface_hemi(data: Data, atlas: Atlas, table: dict[int, dict[str, Any]], he
         )
     dist = np.linalg.norm(coords - xyz, axis=1)
     v = int(np.argmin(dist))
-    out: dict[str, Any] = {"hemisphere": hemi, "vertex": v, "nearest_vertex_mm": float(dist[v]),
+    out: dict[str, Any] = {"hemisphere": hemi, "vertex": v, "reason": None, "nearest_vertex_mm": float(dist[v]),
                            "in_range": bool(dist[v] <= max_distance)}
     idx = int(labels[v])
 
@@ -86,13 +89,16 @@ def _surface_hemi(data: Data, atlas: Atlas, table: dict[int, dict[str, Any]], he
     if idx != 0 and out["in_range"]:
         out.update(status="label", label=checked(idx), nearest=None, distance_mm=float(dist[v]))
         return out
-    labeled = np.flatnonzero(labels != 0)
+    out.update(status="nearest", label=None, nearest=None, distance_mm=None)
+    labeled = np.flatnonzero((labels != 0) & (dist <= max_distance))
     if labeled.size:
         u = int(labeled[np.argmin(dist[labeled])])
-        out.update(status="nearest", label=None, nearest=checked(int(labels[u])),
-                   distance_mm=float(dist[u]))
-    else:
-        out.update(status="nearest", label=None, nearest=None, distance_mm=None)
+        out.update(nearest=checked(int(labels[u])), distance_mm=float(dist[u]))
+    if not out["in_range"]:
+        out["reason"] = (f"nearest vertex is {dist[v]:.2f} mm away, beyond {max_distance:g} mm")
+    elif idx == 0:
+        out["reason"] = "nearest vertex is unlabeled" + (
+            "" if labeled.size else f"; no labeled vertex within {max_distance:g} mm")
     return out
 
 
@@ -102,7 +108,7 @@ def _surface(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance
     coords = {h: data.coords(atlas.template, h) for h in HEMIS}
     per = {h: _surface_hemi(data, atlas, table, h, xyz, coords[h], max_distance) for h in HEMIS}
     dl, dr = per["L"]["nearest_vertex_mm"], per["R"]["nearest_vertex_mm"]
-    win = "L" if dl < dr else "R"
+    win = "L" if dl < dr else "R"  # an exact tie is caught below, whatever the margin
     midplane = (float(np.median(coords["L"][:, 0])) + float(np.median(coords["R"][:, 0]))) / 2
     if np.median(coords["L"][:, 0]) >= np.median(coords["R"][:, 0]):
         raise MentiError(
@@ -112,7 +118,7 @@ def _surface(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance
     side = "L" if xyz[0] < midplane else "R"
     base = {"hemisphere": win}
     reason = None
-    if abs(dl - dr) < margin:
+    if dl == dr or abs(dl - dr) < margin:
         reason = (f"near the midline: nearest vertices are {dl:.2f} mm (L) and "
                   f"{dr:.2f} mm (R) away, closer than the {margin:g} mm margin")
     elif side != win:
@@ -126,13 +132,24 @@ def _surface(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance
     return _result(atlas, space, status=p["status"], in_range=p["in_range"], hemisphere=win,
                    label=p["label"], nearest=p["nearest"], distance_mm=p["distance_mm"],
                    nearest_vertex_mm=p["nearest_vertex_mm"],
-                   reason=None if p["in_range"] else
-                   f"nearest vertex is {p['nearest_vertex_mm']:.2f} mm away, beyond {max_distance:g} mm")
+                   reason=p.get("reason"))
 
 
 def _public(p: dict[str, Any]) -> dict[str, Any]:
     return {k: p[k] for k in ("hemisphere", "status", "label", "nearest", "distance_mm",
-                              "nearest_vertex_mm", "in_range")}
+                              "nearest_vertex_mm", "in_range", "reason")}
+
+
+BOUNDARY_EPS = 1e-6  # in voxel units: a point this close to a voxel edge is on the edge
+
+
+def _axis_candidates(f: float) -> list[int]:
+    """Voxel indices for a fractional index f; two when f lies on a voxel boundary."""
+    lo = int(np.floor(f))
+    frac = f - lo
+    if abs(frac - 0.5) <= BOUNDARY_EPS:
+        return [lo, lo + 1]
+    return [int(np.floor(f + 0.5))]
 
 
 def _volume(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance: float
@@ -148,12 +165,26 @@ def _volume(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance:
     if not np.issubdtype(arr.dtype, np.integer):
         raise MentiError(f"{path}: label volume must have an integer dtype, got {arr.dtype}")
     affine = img.affine
-    ijk_f = np.linalg.inv(affine) @ np.append(xyz, 1.0)
-    ijk = np.rint(ijk_f[:3]).astype(int)
+    ijk_f = (np.linalg.inv(affine) @ np.append(xyz, 1.0))[:3]
     shape = np.array(arr.shape)
-    if np.any(ijk < 0) or np.any(ijk >= shape):
-        return _result(atlas, space, status="outside", in_range=False,
-                       reason="point is outside the volume")
+    cands = [np.array(c) for c in itertools.product(*(_axis_candidates(f) for f in ijk_f))]
+    inside = [c for c in cands if np.all(c >= 0) and np.all(c < shape)]
+    if not inside:
+        return _result(atlas, space, status="outside_volume", in_range=False,
+                       reason="point is outside the volume grid")
+    values = {int(arr[tuple(c)]) for c in inside} | ({0} if len(inside) < len(cands) else set())
+    if len(values) > 1:
+        entries = []
+        for c in cands:
+            if any(np.array_equal(c, i) for i in inside):
+                v = int(arr[tuple(c)])
+                entries.append({"voxel": [int(t) for t in c],
+                                "label": _region(atlas, _row(atlas, table, v)) if v else None})
+            else:
+                entries.append({"voxel": [int(t) for t in c], "label": None, "outside_volume": True})
+        return _result(atlas, space, status="ambiguous", in_range=True, candidates=entries,
+                       reason="point lies on a voxel boundary and the neighboring voxels differ")
+    ijk = inside[0]
     centre = (affine @ np.append(ijk, 1.0))[:3]
     d = float(np.linalg.norm(centre - xyz))
     value = int(arr[tuple(ijk)])
@@ -187,24 +218,35 @@ def lookup(data: Data, xyz: tuple[float, float, float], space: str,
            atlas: str | None = None) -> dict[str, Any]:
     if atlas is not None and atlas not in data.atlases:
         raise MentiError(f"unknown atlas {atlas!r}; available: {', '.join(sorted(data.atlases))}")
+    for name, val in (("max_distance", max_distance), ("midline_margin", midline_margin)):
+        if not math.isfinite(val) or val < 0:
+            raise MentiError(f"{name} must be a finite number >= 0, got {val!r}")
+    selected = [data.atlases[k] for k in sorted(data.atlases) if atlas is None or k == atlas]
+    if selected and all(a.space != space for a in selected):
+        raise MentiError(
+            f"no atlas is in space {space!r} (spaces are matched exactly); available: "
+            f"{', '.join(sorted({a.space for a in selected}))}")
     p = np.asarray(xyz, dtype=float)
     results = []
-    for key in sorted(data.atlases):
-        if atlas is not None and key != atlas:
-            continue
-        a = data.atlases[key]
+    for a in selected:
         if a.space != space:
             results.append(_result(a, None, status="skipped", reason=(
                 f"atlas is in space {a.space!r}, query is in {space!r}; no transform applied")))
-        elif a.kind == "surface":
-            results.append(_surface(data, a, space, p, max_distance, midline_margin))
-        else:
-            results.append(_volume(data, a, space, p, max_distance))
-    queried = [r for r in results if r["status"] != "skipped"]
+            continue
+        try:
+            if a.kind == "surface":
+                results.append(_surface(data, a, space, p, max_distance, midline_margin))
+            else:
+                results.append(_volume(data, a, space, p, max_distance))
+        except Exception as exc:  # one broken atlas must not hide the others
+            msg = str(exc) if isinstance(exc, MentiError) else f"{type(exc).__name__}: {exc}"
+            results.append(_result(a, space, status="error", reason=msg))
+    queried = [r for r in results if r["status"] not in ("skipped", "error")]
     return {
         "query": {"xyz": [float(v) for v in xyz], "space": space,
                   "max_distance_mm": max_distance, "midline_margin_mm": midline_margin},
         "results": results,
         "warnings": [],
-        "out_of_brain": bool(queried) and not any(r["in_range"] for r in queried),
+        "errors": [r["atlas"] for r in results if r["status"] == "error"],
+        "no_label_in_range": bool(queried) and not any(r["in_range"] for r in queried),
     }

@@ -33,14 +33,44 @@ space is listed as `skipped` with the reason; no transform is applied. The `warn
 is reserved for transforms between template spaces.
 
 - Surface atlases: nearest vertex of the template's midthickness surface, per hemisphere file.
-  Near the midline (L and R vertices within `--midline-margin`, default 1 mm, or the point on the
-  other side of the midplane from the nearest vertex) the status is `ambiguous` and both
-  hemispheres are listed; no single label.
-- Volume atlases: voxel under the point through the NIfTI affine; outside the volume is `outside`.
+  Near the midline (L and R vertices within `--midline-margin`, default 1 mm, an exact tie, or the
+  point on the other side of the midplane from the nearest vertex) the status is `ambiguous` and
+  both hemispheres are listed; no single label.
+- Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
+  `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
+  every neighboring voxel listed, unless they all carry the same label.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 3 mm), gives status
-  `nearest`: the closest labeled vertex or voxel and its distance, not a label.
+  `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
+  `--max-distance` and its distance, or null when there is none. It is never a label.
+- `--max-distance` and `--midline-margin` must be finite and at least 0.
+- A `--space` that matches no atlas (exact, case-sensitive match) is an error listing the
+  available spaces. Atlases in other spaces are `skipped` when at least one atlas matches.
+- An atlas whose files are broken is reported with status `error` and a `reason`; the other
+  atlases are still answered, and the exit code is 2.
 
-Exit codes: 0 a label (or ambiguous midline result) found, 1 no match, 2 error (bad input, missing
-or inconsistent data), 3 out of brain (no atlas has a label or surface within range).
+`menti` refuses a data folder whose `build-manifest.json` is missing, has no `complete` field
+or says `complete: false` (an unfinished build).
+
+## Exit codes and errors
+
+| code | meaning |
+| --- | --- |
+| 0 | `resolve`: at least one candidate. `at`: a label, or an ambiguous midline or voxel-boundary result |
+| 1 | no match: `resolve` found nothing, or `at` found no label (for example only an unlabeled vertex) |
+| 2 | error: bad input, unknown atlas or space, missing, malformed or unfinished data, a broken atlas, any unexpected failure |
+| 3 | `at` only: no queried atlas has a label, surface vertex or voxel within `--max-distance` of the point |
+
+Code 3 does not say the point is outside the brain; the tool does not know the brain's extent.
+
+Where output goes:
+
+- Success, JSON mode (default): the result document on stdout. `resolve` warnings are in its `warnings` field.
+- Success, `--text`: the text on stdout; `resolve` warnings go to stderr as `warning: ...` lines.
+- Error, JSON mode: `{"error": "..."}` on stdout and `menti: error: ...` on stderr.
+- Error, `--text`: `menti: error: ...` on stderr only.
+- `at` with a broken atlas: the full document on stdout (that atlas has `status: "error"`, and the
+  top-level `errors` lists it) and exit code 2.
+- Command-line usage errors (missing argument, a bad `--max-distance`): argparse prints usage and
+  the message to stderr as plain text, exit code 2, nothing on stdout.
 
 Tests build their own synthetic data folders; no atlas files are committed.
