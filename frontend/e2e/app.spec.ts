@@ -99,3 +99,52 @@ test('interaction updates the URL without adding history entries', async ({ page
   await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Top' })).toHaveClass(/bg-sky-700/)
 })
+
+test('a hand-typed URL is not rewritten on load and problems are shown', async ({ page }) => {
+  const typed = '/?v=2&hemi=left&foo=1&opacity=7'
+  await page.goto(typed)
+
+  const notice = page.getByRole('status', { name: 'URL notice' })
+  await expect(notice).toContainText('foo: unknown parameter ignored')
+  await expect(notice).toContainText('newer URL version 2')
+  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+
+  // A newer version stays read-only even after interaction.
+  await page.getByRole('button', { name: 'Top' }).click()
+  await expect(page.getByRole('button', { name: 'Top' })).toHaveClass(/bg-sky-700/)
+  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
+test('unknown parameters survive a rewrite and values are shown as text', async ({ page }) => {
+  await page.goto('/?foo=1&atlas=%3Cimg%20src%3Dx%20onerror%3Dwindow.__x%3D1%3E&view=medial')
+  expect(page.url()).toContain('foo=1')
+  await expect(page.getByRole('status', { name: 'URL notice' })).toContainText('<img src=x')
+  await expect(page.locator('[role=status] img')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Top' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('superior')
+  const params = new URL(page.url()).searchParams
+  expect(params.get('foo')).toBe('1')
+  expect(params.get('v')).toBe('1')
+  expect(await page.evaluate(() => (window as unknown as { __x?: number }).__x)).toBeUndefined()
+})
+
+test('free preset keeps the URL view and back navigation re-reads the URL', async ({ page }) => {
+  await page.goto('/?view=inferior')
+  await page.getByRole('button', { name: 'Free' }).click()
+  await page.getByRole('button', { name: 'Deep' }).click()
+  await page.getByRole('button', { name: 'Left' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('hemi')).toBe('left')
+  await page.getByRole('button', { name: 'Free' }).click()
+  expect(new URL(page.url()).searchParams.get('hemi')).toBe('left')
+
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/?v=1&view=posterior')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveClass(/bg-sky-700/)
+  expect(page.url()).toContain('view=posterior')
+})

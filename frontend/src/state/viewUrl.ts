@@ -26,6 +26,15 @@ export interface UrlError {
   message: string
 }
 
+export interface DecodedViewState {
+  state: ViewState
+  errors: UrlError[]
+  /** Parameters this version does not know, in URL order, kept so a rewrite can preserve them. */
+  unknown: Array<[string, string]>
+  /** True when `v` is newer than this viewer reads: the URL must not be rewritten. */
+  readOnly: boolean
+}
+
 export const DEFAULT_VIEW_STATE: ViewState = {
   atlas: null,
   ids: [],
@@ -40,10 +49,24 @@ const KNOWN_PARAMS = ['v', 'atlas', 'ids', 'surface', 'view', 'hemi', 'overlay',
 
 const ATLAS_KEY = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 const REGION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/
-const MAX_IDS = 500
-const MAX_OVERLAY_LENGTH = 1024
+const OVERLAY_SEGMENT = /^[A-Za-z0-9._ -]+$/
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+export const MAX_IDS = 500
+export const MAX_OVERLAY_LENGTH = 1024
 
-/** Returns an error message, or null when the path is a safe relative path. */
+export function isValidAtlasKey(atlas: string): boolean {
+  return ATLAS_KEY.test(atlas)
+}
+
+export function isValidRegionId(id: string): boolean {
+  return REGION_ID.test(id)
+}
+
+/**
+ * Returns an error message, or null when the path passes the client-side check.
+ * The check is advisory: the resolver must validate again and stay inside its roots.
+ */
 export function overlayPathError(path: string): string | null {
   if (path.length === 0) return 'empty path'
   if (path.length > MAX_OVERLAY_LENGTH) return 'path too long'
@@ -51,11 +74,14 @@ export function overlayPathError(path: string): string | null {
   if (path.includes('\\')) return 'backslash'
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path)) return 'URL scheme or drive letter'
   if (path.startsWith('/') || path.startsWith('~')) return 'absolute path'
-  if (Array.from(path).some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) return 'control character'
   if (path.includes('%')) return 'percent escape'
-  const segments = path.split('/')
-  if (segments.some((s) => s === '..')) return 'parent directory segment'
-  if (segments.some((s) => s === '' || s === '.')) return 'empty or dot segment'
+  for (const segment of path.split('/')) {
+    if (segment === '') return 'empty segment'
+    if (/^\.+$/.test(segment)) return 'dot segment'
+    if (!OVERLAY_SEGMENT.test(segment)) return `character outside A-Z a-z 0-9 . _ - and space in "${segment}"`
+    if (/^[. ]|[. ]$/.test(segment)) return 'segment starts or ends with a dot or space'
+    if (WINDOWS_DEVICE.test(segment.split('.')[0].replace(/ +$/, ''))) return 'Windows device name'
+  }
   return null
 }
 
@@ -63,29 +89,71 @@ function oneOf<T extends string>(values: readonly T[], raw: string): T | null {
   return (values as readonly string[]).includes(raw) ? (raw as T) : null
 }
 
-export function encodeViewState(state: Partial<ViewState>): string {
+/** Fixed-point text with at most 3 decimals and no trailing zeros. */
+function formatOpacity(opacity: number): string {
+  return opacity.toFixed(3).replace(/\.?0+$/, '') || '0'
+}
+
+/**
+ * Builds the query string. Throws on a value the decoder would reject, so a bad
+ * link is never produced. `preserve` appends unknown parameters from a decoded URL.
+ */
+export function encodeViewState(
+  state: Partial<ViewState>,
+  preserve: ReadonlyArray<readonly [string, string]> = [],
+): string {
   const full: ViewState = { ...DEFAULT_VIEW_STATE, ...state }
   const params = new URLSearchParams()
   params.set('v', String(URL_STATE_VERSION))
-  if (full.atlas) params.set('atlas', full.atlas)
+  if (full.atlas !== null) {
+    if (!isValidAtlasKey(full.atlas)) throw new Error(`invalid atlas key "${full.atlas}"`)
+    params.set('atlas', full.atlas)
+  }
+  for (const id of full.ids) {
+    if (!isValidRegionId(id)) throw new Error(`invalid region id "${id}"`)
+  }
+  if (full.ids.length > MAX_IDS) throw new Error(`more than ${MAX_IDS} ids`)
   if (full.ids.length > 0) params.set('ids', full.ids.join(','))
+  if (!(SURFACES as readonly string[]).includes(full.surface)) throw new Error(`unknown surface "${full.surface}"`)
+  if (!(VIEWS as readonly string[]).includes(full.view)) throw new Error(`unknown view "${full.view}"`)
+  if (!(HEMISPHERES as readonly string[]).includes(full.hemi)) throw new Error(`unknown hemisphere "${full.hemi}"`)
   if (full.surface !== DEFAULT_VIEW_STATE.surface) params.set('surface', full.surface)
   if (full.view !== DEFAULT_VIEW_STATE.view) params.set('view', full.view)
   if (full.hemi !== DEFAULT_VIEW_STATE.hemi) params.set('hemi', full.hemi)
-  if (full.overlay) params.set('overlay', full.overlay)
-  if (full.opacity !== DEFAULT_VIEW_STATE.opacity) params.set('opacity', String(full.opacity))
-  // Keep commas and colons readable; they are not ambiguous in a query value.
+  if (full.overlay !== null) {
+    const problem = overlayPathError(full.overlay)
+    if (problem) throw new Error(`invalid overlay path: ${problem}`)
+    params.set('overlay', full.overlay)
+  }
+  if (!Number.isFinite(full.opacity) || full.opacity < 0 || full.opacity > 1) {
+    throw new Error(`invalid opacity ${String(full.opacity)}`)
+  }
+  const opacity = formatOpacity(full.opacity)
+  if (Number(opacity) !== DEFAULT_VIEW_STATE.opacity) params.set('opacity', opacity)
+  for (const [key, value] of preserve) {
+    if (!KNOWN_PARAMS.includes(key)) params.append(key, value)
+  }
+  // Keep commas, colons and slashes readable; they are not ambiguous in a query value.
   return params.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':').replace(/%2F/gi, '/')
 }
 
-export function decodeViewState(search: string): { state: ViewState; errors: UrlError[] } {
+export function decodeViewState(search: string): DecodedViewState {
   const errors: UrlError[] = []
   const state: ViewState = { ...DEFAULT_VIEW_STATE, ids: [] }
   const params = new URLSearchParams(search)
   const fail = (param: string, message: string) => errors.push({ param, message })
+  let readOnly = false
 
-  for (const key of new Set(params.keys())) {
-    if (!KNOWN_PARAMS.includes(key)) fail(key, 'unknown parameter ignored')
+  const unknown: Array<[string, string]> = []
+  const reported = new Set<string>()
+  for (const [key, value] of params.entries()) {
+    if (!KNOWN_PARAMS.includes(key)) {
+      unknown.push([key, value])
+      if (!reported.has(key)) {
+        reported.add(key)
+        fail(key, 'unknown parameter ignored')
+      }
+    }
   }
   for (const key of KNOWN_PARAMS) {
     if (params.getAll(key).length > 1) fail(key, 'repeated parameter; first value used')
@@ -94,14 +162,15 @@ export function decodeViewState(search: string): { state: ViewState; errors: Url
   if (params.has('v')) {
     const raw = params.get('v') as string
     if (!/^\d+$/.test(raw)) fail('v', `invalid version "${raw}"`)
-    else if (Number(raw) !== URL_STATE_VERSION) {
-      fail('v', `unsupported version ${raw}; this viewer reads version ${URL_STATE_VERSION}`)
-    }
+    else if (Number(raw) > URL_STATE_VERSION) {
+      readOnly = true
+      fail('v', `newer URL version ${raw}; this viewer reads version ${URL_STATE_VERSION}`)
+    } else if (Number(raw) !== URL_STATE_VERSION) fail('v', `unsupported version ${raw}`)
   }
 
   const atlas = params.get('atlas')
   if (atlas !== null) {
-    if (ATLAS_KEY.test(atlas)) state.atlas = atlas
+    if (isValidAtlasKey(atlas)) state.atlas = atlas
     else fail('atlas', `invalid atlas key "${atlas}"`)
   }
 
@@ -110,7 +179,7 @@ export function decodeViewState(search: string): { state: ViewState; errors: Url
     const seen = new Set<string>()
     let tooMany = false
     for (const id of idsRaw.split(',')) {
-      if (!REGION_ID.test(id)) {
+      if (!isValidRegionId(id)) {
         fail('ids', `invalid region id "${id}"`)
       } else if (state.ids.length >= MAX_IDS) {
         tooMany = true
@@ -152,14 +221,16 @@ export function decodeViewState(search: string): { state: ViewState; errors: Url
 
   const opacity = params.get('opacity')
   if (opacity !== null) {
-    if (/^(\d+\.?\d*|\.\d+)$/.test(opacity)) {
-      const n = Number(opacity)
-      if (n > 1) {
-        state.opacity = 1
-        fail('opacity', `opacity ${opacity} above 1; clamped to 1`)
-      } else state.opacity = n
-    } else fail('opacity', `invalid opacity "${opacity}"`)
+    const n = DECIMAL.test(opacity) ? Number(opacity) : NaN
+    if (!Number.isFinite(n)) fail('opacity', `invalid opacity "${opacity.slice(0, 40)}"`)
+    else if (n > 1) {
+      state.opacity = 1
+      fail('opacity', 'opacity above 1; clamped to 1')
+    } else if (n < 0) {
+      state.opacity = 0
+      fail('opacity', 'opacity below 0; clamped to 0')
+    } else state.opacity = n + 0
   }
 
-  return { state, errors }
+  return { state, errors, unknown, readOnly }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { idsWithSelection } from '@/store/brainStore'
 import { presetToView, viewToPreset } from './viewMapping'
 import {
   DEFAULT_VIEW_STATE,
@@ -62,10 +63,25 @@ describe('overlay paths', () => {
     ['http scheme', 'https://example.org/x.nii'],
     ['data scheme', 'data:text/plain,hi'],
     ['NUL', 'a\0b.nii'],
-    ['percent-encoded dots', '%2e%2e/x.nii'],
     ['empty segment', 'a//b.nii'],
     ['dot segment', './a.nii'],
     ['empty', ''],
+    ['trailing dot in segment', 'a./b.nii'],
+    ['dots-only segment', 'a/.../b'],
+    ['leading dot', '.hidden/x.nii'],
+    ['leading space', ' a/x.nii'],
+    ['trailing space', 'a /x.nii'],
+    ['colon after first segment', 'a/b:c.nii'],
+    ['bidi override', 'a\u202eb.nii'],
+    ['C1 control', 'a\u0085b.nii'],
+    ['lookalike dots', 'a\u2024\u2024/b'],
+    ['fullwidth slash', '..\uff0fx'],
+    ['replacement char', '\ufffd.nii'],
+    ['device name', 'CON'],
+    ['device name lowercase with extension', 'a/nul.txt'],
+    ['device name COM1', 'COM1.tsv'],
+    ['device name LPT9 with trailing space', 'lpt9 .x'],
+    ['device name AUX nested', 'run/AUX.nii'],
   ]
 
   it.each(bad)('rejects %s', (_name, path) => {
@@ -97,7 +113,7 @@ describe('opacity', () => {
     expect(errors.map((e) => e.param)).toEqual(['opacity'])
   })
 
-  it.each(['-0.5', 'abc', 'NaN', 'Infinity', '1e3', '', '0.5.5'])('falls back to default for %j', (raw) => {
+  it.each(['abc', 'NaN', 'Infinity', '', '0.5.5'])('falls back to default for %j', (raw) => {
     const { state, errors } = decodeViewState('opacity=' + encodeURIComponent(raw))
     expect(state.opacity).toBe(DEFAULT_VIEW_STATE.opacity)
     expect(errors.map((e) => e.param)).toEqual(['opacity'])
@@ -178,5 +194,138 @@ describe('proxy viewer mapping', () => {
   it('falls back to free for views the proxy viewer cannot show', () => {
     expect(viewToPreset('medial', 'left')).toBe('free')
     expect(viewToPreset('inferior', 'both')).toBe('free')
+  })
+})
+
+describe('raw percent-encoded overlay queries', () => {
+  it.each(['overlay=%2e%2e/x.nii', 'overlay=..%2fx', 'overlay=%252e%252e/x', 'overlay=a%2e%2e/x', 'overlay=%FF.nii'])(
+    'rejects %s',
+    (query) => {
+      const { state, errors } = decodeViewState(query)
+      expect(state.overlay).toBeNull()
+      expect(errors.map((e) => e.param)).toEqual(['overlay'])
+    },
+  )
+
+  it('does not reject device-name prefixes that are ordinary names', () => {
+    for (const path of ['CONSOLE.tsv', 'a/null.txt', 'COM10.nii', 'com.nii']) {
+      expect(overlayPathError(path)).toBeNull()
+    }
+  })
+})
+
+describe('opacity number syntax', () => {
+  it.each([
+    ['1e-05', 0.00001],
+    ['1E-5', 0.00001],
+    ['5e-1', 0.5],
+    ['.5', 0.5],
+    ['1.', 1],
+    ['0.0', 0],
+    ['-0', 0],
+  ])('accepts %s', (raw, expected) => {
+    const { state, errors } = decodeViewState(`opacity=${raw}`)
+    expect(errors).toEqual([])
+    expect(state.opacity).toBe(expected)
+  })
+
+  it('clamps out-of-range values to [0, 1] and reports them', () => {
+    expect(decodeViewState('opacity=-0.5')).toMatchObject({ state: { opacity: 0 }, errors: [{ param: 'opacity' }] })
+    expect(decodeViewState('opacity=1.5e0')).toMatchObject({ state: { opacity: 1 }, errors: [{ param: 'opacity' }] })
+    expect(decodeViewState('opacity=2e3')).toMatchObject({ state: { opacity: 1 }, errors: [{ param: 'opacity' }] })
+  })
+
+  it.each(['NaN', 'Infinity', '-Infinity', '0x1', '', '1e400', 'e5', '1e', '0.5.5', '1,5'])('rejects %j', (raw) => {
+    const { state, errors } = decodeViewState('opacity=' + encodeURIComponent(raw))
+    expect(state.opacity).toBe(DEFAULT_VIEW_STATE.opacity)
+    expect(errors.map((e) => e.param)).toEqual(['opacity'])
+  })
+
+  it('encodes fixed-point with at most 3 decimals', () => {
+    expect(encodeViewState({ opacity: 1e-7 })).toBe('v=1&opacity=0')
+    expect(encodeViewState({ opacity: 0.00049 })).toBe('v=1&opacity=0')
+    expect(encodeViewState({ opacity: 0.1234 })).toBe('v=1&opacity=0.123')
+    expect(encodeViewState({ opacity: 0.5 })).toBe('v=1&opacity=0.5')
+    expect(encodeViewState({ opacity: 0.9996 })).toBe('v=1')
+  })
+
+  it('output of the encoder always decodes without error', () => {
+    for (const opacity of [0, 1e-7, 0.001, 0.3333333, 0.99949, 1]) {
+      const { errors } = decodeViewState(encodeViewState({ opacity }))
+      expect(errors).toEqual([])
+    }
+  })
+})
+
+describe('encoder validation', () => {
+  it.each([
+    [{ ids: ['a:b,c'] }],
+    [{ ids: ['nocolon'] }],
+    [{ ids: ['_x:y'] }],
+    [{ ids: ['a:.hidden'] }],
+    [{ atlas: 'a b' }],
+    [{ overlay: 'a%b' }],
+    [{ overlay: '../x' }],
+    [{ overlay: '/abs' }],
+    [{ opacity: NaN }],
+    [{ opacity: Infinity }],
+    [{ opacity: 2 }],
+    [{ opacity: -0.1 }],
+    [{ surface: 'pial' as never }],
+    [{ view: 'up' as never }],
+    [{ hemi: 'mid' as never }],
+  ])('throws for %j', (state) => {
+    expect(() => encodeViewState(state)).toThrow()
+  })
+})
+
+describe('unknown parameters and read-only versions', () => {
+  it('returns unknown parameters in order and keeps them on encode', () => {
+    const decoded = decodeViewState('v=1&foo=1&view=posterior&bar=a%20b&foo=2')
+    expect(decoded.unknown).toEqual([
+      ['foo', '1'],
+      ['bar', 'a b'],
+      ['foo', '2'],
+    ])
+    const again = decodeViewState(encodeViewState(decoded.state, decoded.unknown))
+    expect(again.state).toEqual(decoded.state)
+    expect(again.unknown).toEqual(decoded.unknown)
+  })
+
+  it('does not preserve a known parameter name passed as unknown', () => {
+    expect(encodeViewState({}, [['view', 'superior']])).toBe('v=1')
+  })
+
+  it('marks only a newer version as read-only', () => {
+    expect(decodeViewState('v=2').readOnly).toBe(true)
+    expect(decodeViewState('v=99&view=superior').readOnly).toBe(true)
+    expect(decodeViewState('v=1').readOnly).toBe(false)
+    expect(decodeViewState('v=0').readOnly).toBe(false)
+    expect(decodeViewState('v=abc').readOnly).toBe(false)
+    expect(decodeViewState('').readOnly).toBe(false)
+  })
+})
+
+describe('idsWithSelection', () => {
+  it('appends when nothing was selected, keeping other ids and their order', () => {
+    expect(idsWithSelection(['a:x', 'b:y'], null, 'hippocampus')).toEqual(['a:x', 'b:y', 'proxy:hippocampus'])
+  })
+
+  it('replaces the previous selection in place', () => {
+    expect(idsWithSelection(['proxy:amygdala', 'a:x'], 'amygdala', 'hippocampus')).toEqual([
+      'proxy:hippocampus',
+      'a:x',
+    ])
+  })
+
+  it('leaves ids alone when the new id is already present', () => {
+    expect(idsWithSelection(['proxy:amygdala', 'proxy:hippocampus'], 'amygdala', 'hippocampus')).toEqual([
+      'proxy:amygdala',
+      'proxy:hippocampus',
+    ])
+  })
+
+  it('removes only the previous selection on deselect', () => {
+    expect(idsWithSelection(['a:x', 'proxy:amygdala', 'proxy:insula'], 'amygdala', null)).toEqual(['a:x', 'proxy:insula'])
   })
 })
