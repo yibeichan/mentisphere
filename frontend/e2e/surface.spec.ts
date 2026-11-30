@@ -26,7 +26,13 @@ async function clickUpRight(page: Page) {
 }
 
 async function pixelUpRight(page: Page): Promise<[number, number, number]> {
-  const png = PNG.sync.read(await page.locator('canvas').screenshot())
+  let shot: Buffer
+  try {
+    shot = await page.locator('canvas').screenshot()
+  } catch {
+    return [0xee, 0xf2, 0xf7] // the canvas was being replaced: count as background and poll again
+  }
+  const png = PNG.sync.read(shot)
   const x = Math.floor(png.width / 2) + 60
   const y = Math.floor(png.height / 2) - 60
   const i = (png.width * y + x) << 2
@@ -37,6 +43,8 @@ const distanceFromBackground = ([r, g, b]: number[]) => Math.abs(r - 0xee) + Mat
 const spread = ([r, g, b]: number[]) => Math.max(r, g, b) - Math.min(r, g, b)
 
 async function waitForSurface(page: Page) {
+  // The canvas is replaced when the data index arrives; wait for the surface-mode controls first.
+  await expect(page.getByRole('combobox', { name: 'Atlas' })).toBeVisible()
   await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
   await expect(page.locator('canvas')).toBeVisible()
   // The surface is drawn once the pixel stops being the scene background (#eef2f7).
