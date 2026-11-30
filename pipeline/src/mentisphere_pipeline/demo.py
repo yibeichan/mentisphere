@@ -221,15 +221,46 @@ def _tool_version(name: str) -> str:
 
 
 def resolve_created(created: str | None) -> str:
-    value = created or os.environ.get(CREATED_ENV)
-    if value:
-        return value
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    """Pinned timestamp from the argument or the environment, validated as ISO 8601."""
+    if created is None:
+        created = os.environ.get(CREATED_ENV)
+        source = f"${CREATED_ENV}"
+    else:
+        source = "--created"
+    if created is None:
+        return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    try:
+        datetime.fromisoformat(created)
+    except ValueError:
+        raise ValueError(f"{source} is not an ISO 8601 timestamp: {created!r}") from None
+    return created
+
+
+def check_outdir(outdir: Path) -> None:
+    """Refuse a non-empty folder unless it is an earlier demo build (never deletes anything)."""
+    if not outdir.exists():
+        return
+    if not outdir.is_dir():
+        raise ValueError(f"{outdir} exists and is not a folder")
+    if not any(outdir.iterdir()):
+        return
+    try:
+        manifest = json.loads((outdir / "build-manifest.json").read_text(encoding="utf-8"))
+        is_demo = isinstance(manifest, dict) and manifest.get("demo") is True
+    except (OSError, ValueError):
+        is_demo = False
+    if not is_demo:
+        raise ValueError(
+            f"{outdir} is not empty and is not a demo build (no build-manifest.json with "
+            '"demo": true); build-demo would overwrite catalog.json and build-manifest.json. '
+            "Choose an empty or new folder.")
 
 
 def build_demo(outdir: Path, created: str | None = None) -> dict:
     """Write the demo dataset under `outdir` and return the catalog."""
     outdir = Path(outdir)
+    created_value = resolve_created(created)
+    check_outdir(outdir)
     unit, faces = icosphere(ICOSPHERE_LEVEL)
     regions: list[dict] = []
 
@@ -271,6 +302,8 @@ def build_demo(outdir: Path, created: str | None = None) -> dict:
     img = nib.Nifti1Image(vol, aff)
     img.header["descrip"] = b"synthetic demo labels"
     img.header.set_xyzt_units("mm")
+    img.set_sform(aff, code=2)
+    img.set_qform(aff, code=2)
     vpath = outdir / "volumes" / VOLUME_ATLAS / f"{SPACE}.nii.gz"
     vpath.parent.mkdir(parents=True, exist_ok=True)
     vpath.write_bytes(gzip.compress(img.to_bytes(), compresslevel=9, mtime=0))
@@ -304,7 +337,7 @@ def build_demo(outdir: Path, created: str | None = None) -> dict:
     _write_json(outdir / "build-manifest.json", {
         "layout_version": LAYOUT_VERSION,
         "demo": True,
-        "created": resolve_created(created),
+        "created": created_value,
         "sources": {"demo-synthetic": {"version": "0", "sha256": None}},
         "tools": {"mentisphere-pipeline": _tool_version("mentisphere-pipeline"),
                   "numpy": _tool_version("numpy"), "nibabel": _tool_version("nibabel")},

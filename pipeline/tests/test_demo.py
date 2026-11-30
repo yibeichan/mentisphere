@@ -179,3 +179,75 @@ def test_nifti_gzip_has_no_timestamp(demo):
     raw = (demo / "volumes" / "demo-sub" / "demo.nii.gz").read_bytes()
     assert raw[:2] == b"\x1f\x8b" and raw[4:8] == b"\0\0\0\0"
     assert len(gzip.decompress(raw)) > 348
+
+
+def snapshot(root: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_refuses_foreign_nonempty_folder(tmp_path, capsys):
+    (tmp_path / "catalog.json").write_text('{"mine": true}')
+    (tmp_path / "build-manifest.json").write_text('{"demo": false}')
+    (tmp_path / "notes.txt").write_text("keep")
+    before = snapshot(tmp_path)
+    assert main(["build-demo", str(tmp_path), "--created", CREATED]) == 1
+    assert "not a demo build" in capsys.readouterr().err
+    assert snapshot(tmp_path) == before
+
+
+def test_refuses_nonempty_folder_without_manifest(tmp_path):
+    (tmp_path / "notes.txt").write_text("keep")
+    before = snapshot(tmp_path)
+    assert main(["build-demo", str(tmp_path)]) == 1
+    assert snapshot(tmp_path) == before
+
+
+def test_refuses_file_as_outdir(tmp_path):
+    target = tmp_path / "f"
+    target.write_text("x")
+    assert main(["build-demo", str(target)]) == 1
+    assert target.read_text() == "x"
+
+
+def test_rebuild_into_existing_demo_folder(demo, tmp_path):
+    assert main(["build-demo", str(tmp_path), "--created", CREATED]) == 0
+    assert main(["build-demo", str(tmp_path), "--created", CREATED]) == 0
+    assert snapshot(tmp_path) == snapshot(demo)
+
+
+def test_new_and_empty_outdir_allowed(tmp_path):
+    assert main(["build-demo", str(tmp_path / "a" / "b"), "--created", CREATED]) == 0
+    (tmp_path / "empty").mkdir()
+    assert main(["build-demo", str(tmp_path / "empty"), "--created", CREATED]) == 0
+
+
+@pytest.mark.parametrize("bad", ["yesterday", "2026-13-01T00:00:00Z", ""])
+def test_invalid_created_rejected(tmp_path, bad, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", bad]) == 1
+    assert "--created" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("bad", ["", "not-a-date"])
+def test_invalid_env_created_rejected(tmp_path, monkeypatch, bad, capsys):
+    monkeypatch.setenv("MENTI_DEMO_CREATED", bad)
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out)]) == 1
+    assert "MENTI_DEMO_CREATED" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_created_default_is_valid_iso(tmp_path, monkeypatch):
+    from datetime import datetime
+    monkeypatch.delenv("MENTI_DEMO_CREATED", raising=False)
+    assert main(["build-demo", str(tmp_path)]) == 0
+    datetime.fromisoformat(json.loads((tmp_path / "build-manifest.json").read_text())["created"])
+
+
+def test_nifti_qform_matches_sform(demo):
+    img = nib.load(demo / "volumes" / "demo-sub" / "demo.nii.gz")
+    q, qcode = img.get_qform(coded=True)
+    s, scode = img.get_sform(coded=True)
+    assert qcode == 2 and scode == 2
+    assert np.allclose(q, s, atol=1e-5)

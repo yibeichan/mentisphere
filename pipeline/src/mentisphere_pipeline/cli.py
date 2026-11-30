@@ -29,7 +29,11 @@ def _check_sources(path: Path) -> int:
 
 
 def _build_demo(outdir: Path, created: str | None) -> int:
-    catalog = build_demo(outdir, created=created)
+    try:
+        catalog = build_demo(outdir, created=created)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"wrote demo dataset with {len(catalog['regions'])} regions to {outdir}")
     return 0
 
