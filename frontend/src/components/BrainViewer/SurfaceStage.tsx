@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import type { DirectionalLight } from 'three'
+import { sceneKey, useDataStore } from '@/data/dataStore'
+import { useSurfaceSource } from '@/data/useSurfaceSource'
+import { useBrainStore } from '@/store/brainStore'
+import SurfaceBrain from './SurfaceBrain'
+import SurfaceCamera from './SurfaceCamera'
+import { visibleHemis } from './viewDirection'
+
+/** The loaded atlas on its surface, with a camera framed on the hemispheres being shown. */
+function SurfaceStage() {
+  const source = useSurfaceSource()
+  const surface = useBrainStore((state) => state.surface)
+  const view = useBrainStore((state) => state.view)
+  const hemi = useBrainStore((state) => state.hemi)
+  const sceneState = useDataStore((state) => state.scene)
+  const scene =
+    source && sceneState.status === 'ready' && sceneState.key === sceneKey(source.atlas.key, surface) ? sceneState.scene : null
+
+  const bounds = useMemo(() => {
+    if (!scene) return []
+    return visibleHemis(view, hemi).map((h) => scene.hemis[h].bounds)
+  }, [scene, view, hemi])
+
+  // A light that follows the camera keeps every view lit, whichever side it looks from.
+  const headlight = useRef<DirectionalLight>(null)
+  useFrame(({ camera }) => headlight.current?.position.copy(camera.position))
+
+  return (
+    <>
+      <directionalLight ref={headlight} intensity={0.9} />
+      {scene ? <SurfaceBrain scene={scene} /> : null}
+      <SurfaceCamera bounds={bounds} view={view} hemi={hemi} />
+    </>
+  )
+}
+
+export default SurfaceStage

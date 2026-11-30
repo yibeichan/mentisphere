@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 name: CI
 
 on:
@@ -20,7 +21,11 @@ concurrency:
 jobs:
   frontend:
     name: Frontend
-    runs-on: ubuntu-latest
+    # Playwright 1.60.x cannot install Chromium on Ubuntu 26.04 (ubuntu-latest).
+    # Drop this pin once @playwright/test is at 1.61 or later.
+    runs-on: ubuntu-24.04
+    # The Playwright step runs apt, which can stall; fail fast instead of waiting for the 6 h default.
+    timeout-minutes: 25
 
     steps:
       - name: Check out repository
@@ -31,6 +36,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.0
 
       - name: Install dependencies
         run: npm ci
@@ -43,6 +51,9 @@ jobs:
 
       - name: Lint
         run: npm run lint --workspace=frontend
+
+      - name: Unit tests
+        run: npm run test:unit --workspace=frontend
 
       - name: Build
         run: npm run build --workspace=frontend
@@ -78,3 +89,36 @@ jobs:
       - name: Test API
         working-directory: backend
         run: python -m pytest
+
+  guard:
+    name: Data guard and source manifest
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.0
+
+      - name: Check tracked files for data and leaks
+        run: uv run --python 3.12 scripts/check_no_data_files.py
+
+      - name: Test data guard
+        run: uv run --python 3.12 --with pytest pytest scripts/tests -v
+
+      - name: Test pipeline
+        working-directory: pipeline
+        run: uv run --locked pytest -v
+
+      - name: Test menti CLI
+        working-directory: menti
+        run: uv run --locked pytest -v
+
+      - name: Test menti serve against the demo dataset
+        working-directory: menti
+        run: uv run --locked --with ../pipeline pytest tests/test_server.py -v
+
+      - name: Check source manifest
+        working-directory: pipeline
+        run: uv run --locked menti-pipeline check-sources sources.yaml
