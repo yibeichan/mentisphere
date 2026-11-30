@@ -28,7 +28,7 @@ from typing import Any
 import nibabel as nib
 import numpy as np
 
-from .data import HEMIS, Atlas, Data, MentiError
+from .data import HEMIS, Atlas, Data, MentiError, debug_enabled
 
 DEFAULT_MAX_DISTANCE = 3.0
 DEFAULT_MIDLINE_MARGIN = 1.0
@@ -158,8 +158,11 @@ def _volume(data: Data, atlas: Atlas, space: str, xyz: np.ndarray, max_distance:
     if not path.is_file():
         raise MentiError(f"missing file: {path}")
     table = data.table(atlas.key)
-    img = nib.load(path)
-    arr = np.asanyarray(img.dataobj)
+    try:
+        img = nib.load(path)
+        arr = np.asanyarray(img.dataobj)
+    except Exception as exc:  # unreadable or corrupt file: a data error
+        raise MentiError(f"{path}: cannot read volume ({type(exc).__name__}: {exc})") from None
     if arr.ndim != 3:
         raise MentiError(f"{path}: expected a 3D volume, got {arr.ndim}D")
     if not np.issubdtype(arr.dtype, np.integer):
@@ -239,6 +242,8 @@ def lookup(data: Data, xyz: tuple[float, float, float], space: str,
             else:
                 results.append(_volume(data, a, space, p, max_distance))
         except Exception as exc:  # one broken atlas must not hide the others
+            if not isinstance(exc, MentiError) and debug_enabled():
+                raise
             msg = str(exc) if isinstance(exc, MentiError) else f"{type(exc).__name__}: {exc}"
             results.append(_result(a, space, status="error", reason=msg))
     queried = [r for r in results if r["status"] not in ("skipped", "error")]

@@ -12,7 +12,7 @@ from typing import Any
 
 from . import __version__
 from .aliases import load_aliases
-from .data import Data, MentiError, resolve_data_dir
+from .data import Data, MentiError, debug_enabled, resolve_data_dir
 from .lookup import DEFAULT_MAX_DISTANCE, DEFAULT_MIDLINE_MARGIN, lookup
 from .resolve import resolve
 
@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
         text = (_text_resolve(doc) if args.command == "resolve" else _text_at(doc)) if as_text else ""
     except Exception as exc:  # any failure is exit 2, never 1 (no match)
         if not isinstance(exc, MentiError):
-            if os.environ.get("MENTI_DEBUG"):
+            if debug_enabled():
                 raise
             exc = MentiError(f"unexpected {type(exc).__name__}: {exc}")
         if getattr(args, "text", False):

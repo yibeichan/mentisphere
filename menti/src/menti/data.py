@@ -133,3 +133,8 @@ def _parse_catalog(catalog: dict[str, Any]) -> tuple[dict[str, Atlas], list[dict
         if not isinstance(r, dict) or not all(k in r for k in ("id", "atlas", "label", "name")):
             raise MentiError("catalog.json: every region needs id, atlas, label and name")
     return atlases, regions
+
+
+def debug_enabled() -> bool:
+    """MENTI_DEBUG is on for 1, true or yes (any case); anything else is off."""
+    return os.environ.get("MENTI_DEBUG", "").strip().casefold() in ("1", "true", "yes")

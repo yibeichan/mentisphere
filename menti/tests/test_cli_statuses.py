@@ -88,3 +88,39 @@ def test_menti_debug_reraises_unexpected(demo, monkeypatch):
         main(["--data", str(demo), "resolve", "x"])
     monkeypatch.setenv("MENTI_DEBUG", "")
     assert main(["--data", str(demo), "resolve", "x"]) == 2
+
+
+@pytest.mark.parametrize("value,on", [("1", True), ("true", True), ("TRUE", True), ("Yes", True),
+                                      ("0", False), ("false", False), ("", False), ("no", False)])
+def test_menti_debug_values(monkeypatch, value, on):
+    from menti.data import debug_enabled
+    monkeypatch.setenv("MENTI_DEBUG", value)
+    assert debug_enabled() is on
+    monkeypatch.delenv("MENTI_DEBUG")
+    assert debug_enabled() is False
+
+
+def test_debug_off_values_do_not_reraise(demo, monkeypatch):
+    from menti import cli
+    monkeypatch.setattr(cli, "run", lambda a: (_ for _ in ()).throw(RuntimeError("surprise")))
+    for v in ("0", "false", ""):
+        monkeypatch.setenv("MENTI_DEBUG", v)
+        assert main(["--data", str(demo), "resolve", "x"]) == 2
+
+
+def test_debug_reraises_code_bug_in_atlas_but_not_data_error(demo, monkeypatch, capsys):
+    from menti import lookup as lk
+    monkeypatch.setenv("MENTI_DEBUG", "1")
+    # data error (corrupt volume): still a per-atlas error
+    _corrupt_volume(demo)
+    assert main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo"]) == 2
+    doc = json.loads(capsys.readouterr().out)
+    assert {r["atlas"]: r["status"] for r in doc["results"]}["demo-sub"] == "error"
+    # code bug inside an atlas lookup: traceback with debug on, per-atlas error with it off
+    monkeypatch.setattr(lk, "_surface", lambda *a, **k: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo", "--atlas", "demo"])
+    monkeypatch.setenv("MENTI_DEBUG", "0")
+    assert main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo", "--atlas", "demo"]) == 2
+    res = json.loads(capsys.readouterr().out)["results"][0]
+    assert res["status"] == "error" and "ZeroDivisionError" in res["reason"]
