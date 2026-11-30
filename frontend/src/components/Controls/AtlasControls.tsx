@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { cameraPresets, useBrainStore } from '@/store/brainStore'
 import type { BrainViewMode, PanelMode } from '@/types/brain'
 

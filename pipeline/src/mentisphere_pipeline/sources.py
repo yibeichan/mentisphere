@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Source manifest model and license gate.
 
 A source can be built only when its license was audited, local use is allowed
