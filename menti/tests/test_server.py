@@ -935,3 +935,11 @@ def test_fd_closed_only_after_a_cancelled_read_returns(world, monkeypatch):
         return False
 
     assert asyncio.run(scenario()), "fd leaked after the read returned"
+
+
+def test_labels_file_with_a_partial_int32_is_refused(demo, capsys):
+    path = demo / "labels/demo/demo-surf/L.labels.bin"
+    path.write_bytes(path.read_bytes() + b"\x00\x00")
+    code = main(["--data", str(demo), "at", "-2,0.2,0", "--space", "demo", "--atlas", "demo"])
+    out = capsys.readouterr().out
+    assert code == 2 and "multiple of 4" in out

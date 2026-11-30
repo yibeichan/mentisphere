@@ -108,7 +108,9 @@ of the same machine: another user can read the data folder through it, or bind t
 case a link printed by `menti show` opens that user's page instead of yours (the bind fails for you, but
 nothing checks a listener that was there before). On a shared machine such as an HPC node use
 `--uds PATH`: the socket is created with mode 0600 and only your account can connect. `menti show --base-url`
-assumes the URL it prints is served by you.
+assumes the URL it prints is served by you. The server also accepts at most 128 open connections, so a local
+user who keeps re-opening 128 silent connections can hold it at 503 (silent ones are dropped after 10 s, but
+they can be re-opened); `--uds` avoids this on shared nodes.
 
 Security model. The server has no login. It binds `127.0.0.1` by default and refuses any other
 `--host` unless `--allow-remote` is given, which prints a warning. On a loopback bind it also answers

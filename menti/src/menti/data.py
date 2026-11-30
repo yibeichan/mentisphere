@@ -152,7 +152,9 @@ class Data:
     def labels(self, atlas: str, template: str, hemi: str) -> np.ndarray:
         rel = f"labels/{atlas}/{template}/{hemi}.labels.bin"
         raw = read_regular(self.root, rel)
-        return np.frombuffer(raw[: len(raw) // 4 * 4], dtype="<i4")
+        if len(raw) % 4:
+            raise MentiError(f"{self.root / rel}: size is not a multiple of 4 bytes (int32 labels)")
+        return np.frombuffer(raw, dtype="<i4")
 
     def volume_path(self, atlas: str, space: str) -> Path:
         return self.root / "volumes" / atlas / f"{space}.nii.gz"
