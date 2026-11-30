@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { Canvas } from '@react-three/fiber'
 import BrainViewer from './components/BrainViewer/BrainViewer'
 import SceneCamera from './components/BrainViewer/SceneCamera'

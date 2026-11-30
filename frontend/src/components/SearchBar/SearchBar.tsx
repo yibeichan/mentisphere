@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { searchRegions, useBrainStore } from '@/store/brainStore'
 
 function SearchBar() {
