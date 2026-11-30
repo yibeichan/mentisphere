@@ -6,6 +6,7 @@ import AtlasControls from './components/Controls/AtlasControls'
 import InfoPanel from './components/InfoPanel/InfoPanel'
 import QuizPanel from './components/QuizPanel/QuizPanel'
 import SearchBar from './components/SearchBar/SearchBar'
+import UrlNotice from './components/Controls/UrlNotice'
 import { useBrainStore } from './store/brainStore'
 
 function App() {
@@ -16,6 +17,7 @@ function App() {
       <main className="flex-1 relative min-w-0">
         <SearchBar />
         <AtlasControls />
+        <UrlNotice />
         <Canvas camera={{ position: [0, 0, 145], fov: 45 }}>
           <color attach="background" args={['#eef2f7']} />
           <ambientLight intensity={0.65} />
