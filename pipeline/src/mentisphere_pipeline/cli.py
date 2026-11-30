@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .demo import build_demo
 from .sources import NotBuildable, SourceError, assert_buildable, load_sources
 
 DEFAULT_MANIFEST = Path("pipeline/sources.yaml")
@@ -27,14 +28,25 @@ def _check_sources(path: Path) -> int:
     return 0
 
 
+def _build_demo(outdir: Path, created: str | None) -> int:
+    catalog = build_demo(outdir, created=created)
+    print(f"wrote demo dataset with {len(catalog['regions'])} regions to {outdir}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="menti-pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
+    demo = sub.add_parser("build-demo", help="write the synthetic demo dataset")
+    demo.add_argument("outdir", type=Path)
+    demo.add_argument("--created", help="pin build-manifest 'created' (or set MENTI_DEMO_CREATED)")
     check = sub.add_parser("check-sources", help="validate the source manifest")
     check.add_argument("path", nargs="?", type=Path, default=DEFAULT_MANIFEST)
     args = parser.parse_args(argv)
     if args.command == "check-sources":
         return _check_sources(args.path)
+    if args.command == "build-demo":
+        return _build_demo(args.outdir, args.created)
     return 2
 
 

@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Data pipeline for MentiSphere: license-gated source manifest and build checks"
 requires-python = ">=3.12"
 dependencies = [
+    "nibabel>=5,<6",
+    "numpy>=2,<3",
     "pydantic>=2.4,<3",
     "pyyaml>=6,<7",
 ]

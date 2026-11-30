@@ -1,0 +1,181 @@
+import filecmp
+import gzip
+import json
+import struct
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+import pytest
+
+from mentisphere_pipeline.cli import main
+
+CREATED = "2026-01-01T00:00:00Z"
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("demo")
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    return out
+
+
+def read_glb(path: Path) -> tuple[dict, bytes]:
+    data = path.read_bytes()
+    magic, version, length = struct.unpack("<III", data[:12])
+    assert magic == 0x46546C67 and version == 2 and length == len(data)
+    jlen, jtype = struct.unpack("<II", data[12:20])
+    assert jtype == 0x4E4F534A
+    gltf = json.loads(data[20:20 + jlen])
+    blen, btype = struct.unpack("<II", data[20 + jlen:28 + jlen])
+    assert btype == 0x004E4942
+    return gltf, data[28 + jlen:28 + jlen + blen]
+
+
+def glb_arrays(path: Path):
+    gltf, binary = read_glb(path)
+    acc_i, acc_p = gltf["accessors"]
+    bv = gltf["bufferViews"]
+    idx = np.frombuffer(binary, "<u4", acc_i["count"], bv[0]["byteOffset"])
+    pos = np.frombuffer(binary, "<f4", acc_p["count"] * 3, bv[1]["byteOffset"]).reshape(-1, 3)
+    return gltf, pos, idx.reshape(-1, 3)
+
+
+def coords(demo, hemi, surface):
+    raw = np.fromfile(demo / "surfaces" / "demo-surf" / f"{hemi}.{surface}.coords.bin", "<f4")
+    assert raw.size % 3 == 0
+    return raw.reshape(-1, 3)
+
+
+def test_layout_files_and_lengths(demo):
+    for name in ("build-manifest.json", "catalog.json"):
+        assert (demo / name).is_file()
+    for hemi in "LR":
+        for surface in ("midthickness", "inflated"):
+            c = coords(demo, hemi, surface)
+            gltf, pos, idx = glb_arrays(demo / "surfaces" / "demo-surf" / f"{hemi}.{surface}.glb")
+            assert len(c) == len(pos) > 100
+            assert np.array_equal(c, pos)
+            assert idx.max() == len(pos) - 1
+        lab = np.fromfile(demo / "labels" / "demo" / "demo-surf" / f"{hemi}.labels.bin", "<i4")
+        assert len(lab) == len(c)
+        assert (lab == 0).any() and (lab != 0).any()
+    assert (demo / "labels" / "demo" / "table.json").is_file()
+    assert (demo / "labels" / "demo-sub" / "table.json").is_file()
+    img = nib.load(demo / "volumes" / "demo-sub" / "demo.nii.gz")
+    assert np.issubdtype(img.get_data_dtype(), np.integer)
+    for row in json.loads((demo / "labels" / "demo-sub" / "table.json").read_text()):
+        assert (demo / "subcortex" / "demo-sub" / f"{row['label']}.glb").is_file()
+
+
+def test_manifest(demo):
+    m = json.loads((demo / "build-manifest.json").read_text())
+    assert m["layout_version"] == 0 and m["demo"] is True and m["created"] == CREATED
+    c = json.loads((demo / "catalog.json").read_text())
+    assert c["layout_version"] == 0 and c["demo"] is True
+
+
+def test_table_catalog_consistency(demo):
+    cat = json.loads((demo / "catalog.json").read_text())
+    regions = {r["id"]: r for r in cat["regions"]}
+    assert len(regions) == len(cat["regions"])
+    stab = json.loads((demo / "labels" / "demo" / "table.json").read_text())
+    vtab = json.loads((demo / "labels" / "demo-sub" / "table.json").read_text())
+    for atlas, tab in (("demo", stab), ("demo-sub", vtab)):
+        assert len({r["index"] for r in tab}) == len(tab)
+        for r in tab:
+            assert r["id"] == f"{atlas}:{r['label']}"
+            assert r["index"] != 0
+            assert r["name"].startswith("Demo ")
+            assert r["hemisphere"] in ("L", "R", None)
+            assert len(r["color"]) == 7 and r["color"][0] == "#"
+            reg = regions[r["id"]]
+            assert reg["index"] == r["index"] and reg["atlas"] == atlas
+            assert reg["hemisphere"] == r["hemisphere"] and reg["space"] == "demo"
+    assert len(regions) == len(stab) + len(vtab)
+    # surface labels
+    sidx = {r["index"]: r for r in stab}
+    total = 0
+    for hemi in "LR":
+        lab = np.fromfile(demo / "labels" / "demo" / "demo-surf" / f"{hemi}.labels.bin", "<i4")
+        used = set(np.unique(lab)) - {0}
+        assert used and used <= set(sidx)
+        assert all(sidx[i]["hemisphere"] == hemi for i in used)
+        mid = coords(demo, hemi, "midthickness").astype(np.float64)
+        for i in used:
+            reg = regions[sidx[i]["id"]]
+            assert reg["n_vertices"] == int((lab == i).sum())
+            assert reg["n_voxels"] is None
+            assert np.allclose(reg["centroid"], mid[lab == i].mean(axis=0), atol=1e-3)
+            total += 1
+    assert total == len(stab)
+    # volume labels
+    img = nib.load(demo / "volumes" / "demo-sub" / "demo.nii.gz")
+    vol = np.asarray(img.dataobj)
+    vidx = {r["index"]: r for r in vtab}
+    assert set(np.unique(vol)) - {0} == set(vidx)
+    for i, row in vidx.items():
+        reg = regions[row["id"]]
+        assert reg["n_voxels"] == int((vol == i).sum()) and reg["n_vertices"] is None
+        ijk = np.argwhere(vol == i).mean(axis=0)
+        assert np.allclose(reg["centroid"], nib.affines.apply_affine(img.affine, ijk), atol=1e-3)
+
+
+def test_hemisphere_sign(demo):
+    for surface in ("midthickness", "inflated"):
+        assert (coords(demo, "L", surface)[:, 0] < 0).all()
+        assert (coords(demo, "R", surface)[:, 0] > 0).all()
+    img = nib.load(demo / "volumes" / "demo-sub" / "demo.nii.gz")
+    vtab = json.loads((demo / "labels" / "demo-sub" / "table.json").read_text())
+    vol = np.asarray(img.dataobj)
+    for row in vtab:
+        x = nib.affines.apply_affine(img.affine, np.argwhere(vol == row["index"]))[:, 0]
+        if row["hemisphere"] == "L":
+            assert (x < 0).all()
+        elif row["hemisphere"] == "R":
+            assert (x > 0).all()
+
+
+def test_subcortex_meshes_are_closed_and_outward(demo):
+    for blob in ("blob_1", "blob_2", "blob_3"):
+        _, pos, tris = glb_arrays(demo / "subcortex" / "demo-sub" / f"{blob}.glb")
+        edges = {}
+        for t in tris:
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                e = (int(t[a]), int(t[b]))
+                edges[e] = edges.get(e, 0) + 1
+        assert all(v == 1 for v in edges.values())
+        assert all((b, a) in edges for a, b in edges)  # closed, consistently oriented
+        p = pos.astype(np.float64)
+        signed = np.einsum("ij,ij->i", p[tris[:, 0]], np.cross(p[tris[:, 1]], p[tris[:, 2]])).sum() / 6
+        assert signed > 0  # outward normals
+
+
+def test_glb_json_chunk(demo):
+    gltf, pos, idx = glb_arrays(demo / "surfaces" / "demo-surf" / "L.inflated.glb")
+    assert gltf["asset"]["version"] == "2.0"
+    assert gltf["accessors"][1]["count"] == len(pos)
+    assert np.allclose(gltf["accessors"][1]["min"], pos.min(axis=0))
+    assert np.allclose(gltf["accessors"][1]["max"], pos.max(axis=0))
+    assert gltf["buffers"][0]["byteLength"] == idx.size * 4 + pos.size * 4
+
+
+def test_deterministic(demo, tmp_path):
+    assert main(["build-demo", str(tmp_path), "--created", CREATED]) == 0
+    mine = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file())
+    ref = sorted(p.relative_to(demo) for p in demo.rglob("*") if p.is_file())
+    assert mine == ref and len(mine) == 18
+    for rel in mine:
+        assert (tmp_path / rel).read_bytes() == (demo / rel).read_bytes(), rel
+
+
+def test_created_from_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTI_DEMO_CREATED", "2030-02-03T04:05:06Z")
+    assert main(["build-demo", str(tmp_path)]) == 0
+    assert json.loads((tmp_path / "build-manifest.json").read_text())["created"] == "2030-02-03T04:05:06Z"
+
+
+def test_nifti_gzip_has_no_timestamp(demo):
+    raw = (demo / "volumes" / "demo-sub" / "demo.nii.gz").read_bytes()
+    assert raw[:2] == b"\x1f\x8b" and raw[4:8] == b"\0\0\0\0"
+    assert len(gzip.decompress(raw)) > 348
