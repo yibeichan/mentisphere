@@ -1,13 +1,16 @@
 # menti
 
-Agent-facing lookups over a built MentiSphere data folder. Two commands so far:
-`resolve` (term to candidate regions) and `at` (label under a coordinate).
+Agent-facing lookups over a built MentiSphere data folder. Four commands:
+`resolve` (term to candidate regions), `at` (label under a coordinate), `show` (link that
+opens the app on chosen regions) and `serve` (local server for the data folder and the app).
 
 ```bash
 cd menti
 uv run menti --data "$MENTI_DATA" resolve "L_46" [--atlas K]
 uv run menti --data "$MENTI_DATA" at -42,18,30 --space fsLR
 uv run menti at 10,-20,30 --space MNI152 --text
+uv run menti --data "$MENTI_DATA" show hcpmmp1:L_46 --view medial --text
+uv run menti --data "$MENTI_DATA" serve
 ```
 
 Global options: `--data <dir>` (default `$MENTI_DATA`; an error if neither is set) and
@@ -51,13 +54,92 @@ is reserved for transforms between template spaces.
 `menti` refuses a data folder whose `build-manifest.json` is missing, has no `complete` field
 or says `complete: false` (an unfinished build).
 
+## show
+
+`menti show <id>... [--atlas K] [--overlay PATH] [--surface S] [--view V] [--hemi H] [--opacity X] [--base-url URL]`
+prints the URL that opens the app in exactly that state. The encoding is the one in
+`docs/URL_STATE.md` (`v=1`, same parameter names and order, opacity as fixed point with 3 decimals,
+comma between ids, at most 500 ids); `docs/url-state-vectors.json` holds state-to-URL cases that
+this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
+
+```json
+{"url": "http://127.0.0.1:8765/?v=1&atlas=demo&ids=demo:L_1,demo:R_2&view=medial",
+ "state": {"atlas": "demo", "ids": ["demo:L_1", "demo:R_2"], "surface": "inflated",
+           "view": "medial", "hemi": "both", "overlay": null, "opacity": 1.0}}
+```
+
+`--text` prints the bare URL. `--base-url` defaults to `http://127.0.0.1:8765/`, the address of
+`menti serve`; it must be http or https without a query, fragment, whitespace or control characters.
+
+- Every id must be in the data folder's `catalog.json`; an unknown id is an error (exit 2) naming it.
+- `--atlas` must be an atlas of the data folder, and every id must belong to it. Without `--atlas`
+  the atlas is taken from the ids, which must then all share one atlas. With no ids and no `--atlas`
+  the link carries no atlas.
+- Duplicate ids are dropped, order kept, as the viewer does. More than 500 ids is an error.
+- `--overlay` is a relative path inside the overlay grammar of `docs/URL_STATE.md` (an absolute path,
+  `..`, a backslash and so on are refused). `show` checks the path's grammar only, not whether the file exists: it writes the path into the link and
+  neither reads nor checks the file, and `serve` has no overlay endpoint yet.
+- `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
+
+## serve
+
+`menti serve [--data DIR] [--frontend DIR] [--host 127.0.0.1] [--port 8765] [--uds PATH] [--allow-remote]`
+serves the HTTP contract of `docs/DATA.md`:
+
+- `GET /data/<layout path>` returns that file of the data folder unchanged: `build-manifest.json`,
+  `catalog.json`, `surfaces/<template>/<L|R>.<surface>.glb` and `.coords.bin`,
+  `labels/<atlas>/<template>/<L|R>.labels.bin`, `labels/<atlas>/table.json`,
+  `volumes/<atlas>/<space>.nii.gz`, `subcortex/<atlas>/<label>.glb`. Anything else is 404, including
+  directories (no listings) and other files in the folder.
+- Every other path outside `/data/` and `/api/` serves the built frontend (`frontend/dist` of this
+  checkout, or `--frontend DIR`). An unknown path without a file extension gets `index.html`, so the
+  query string reaches the app; a missing file with an extension (`/assets/x.js`) is 404. `/api/` is 404.
+- Content types: `.json` application/json, `.glb` model/gltf-binary, `.bin` application/octet-stream,
+  `.nii.gz` application/gzip. Every response has `X-Content-Type-Options: nosniff`; no CORS headers are sent.
+- Only GET and HEAD are accepted.
+
+`catalog.json`, `build-manifest.json` and the label tables are read without following symbolic links and
+without blocking on a pipe (every `menti` command does this; a link or pipe in their place is an error).
+The server refuses to start when the data folder is missing, has an unsupported layout version, or its
+manifest says `complete: false`, and when the frontend folder has no `index.html`.
+
+Shared machines. There is no authentication, and a TCP port on `127.0.0.1` is reachable by every user
+of the same machine: another user can read the data folder through it, or bind the port first, in which
+case a link printed by `menti show` opens that user's page instead of yours (the bind fails for you, but
+nothing checks a listener that was there before). On a shared machine such as an HPC node use
+`--uds PATH`: the socket is created with mode 0600 and only your account can connect. `menti show --base-url`
+assumes the URL it prints is served by you. The server also accepts at most 128 open connections, so a local
+user who keeps re-opening 128 silent connections can hold it at 503 (silent ones are dropped after 10 s, but
+they can be re-opened); `--uds` avoids this on shared nodes.
+
+Security model. The server has no login. It binds `127.0.0.1` by default and refuses any other
+`--host` unless `--allow-remote` is given, which prints a warning. On a loopback bind it also answers
+only requests whose `Host` header is `127.0.0.1`, `localhost` or `[::1]` (status 421 otherwise), so a web
+page cannot reach it through DNS rebinding. Request paths are untrusted: a file is served only when its
+path matches a layout pattern, contains no `..`, backslash, control character, NUL or empty segment, and
+is opened without following a symbolic link at any step; it must be a regular file with a single hard
+link (a hard link to a file outside the folder is refused), and the response is sent from the file opened
+for that check, so swapping the path afterwards changes nothing. The frontend folder gets the same
+treatment, and its dotfiles and `.map` files are never served. The `Host` header must be exactly
+`host[:port]` with one of the three loopback names. Range requests are not supported.
+Limits: at most 128 open connections (more get 503), request headers up to 16 KiB in total (431
+beyond that), an idle keep-alive connection is closed after 5 s, and a request whose header block is not
+complete 10 s after its first byte is dropped. Every file response carries `ETag`, `Last-Modified` and
+`Cache-Control: no-cache`, so a reload revalidates (304) instead of downloading again, and reading stops
+when the client disconnects. `--port` must be 1 to 65535. A port in use and a permission error are reported
+separately, and "serving on" is printed only after the bind succeeded. A failure to start (port in use, bad socket path) exits 2 with the usual error
+message. `--uds PATH` listens on a Unix socket created with mode 0600 instead of a TCP port, which fits
+`hpc-serve`-style tunnels; `--host` and `--port` are then ignored. A stale socket file is replaced, a live
+one or a non-socket file is refused, and the socket file is removed on exit, including on SIGTERM, only
+if it is still the socket this server created.
+
 ## Exit codes and errors
 
 | code | meaning |
 | --- | --- |
-| 0 | `resolve`: at least one candidate. `at`: a label, or an ambiguous midline or voxel-boundary result |
+| 0 | `resolve`: at least one candidate. `at`: a label, or an ambiguous midline or voxel-boundary result. `show`: link printed. `serve`: stopped normally |
 | 1 | no match: `resolve` found nothing, or `at` found no label (for example only an unlabeled vertex) |
-| 2 | error: bad input, unknown atlas or space, missing, malformed or unfinished data, a broken atlas, any unexpected failure |
+| 2 | error: bad input, unknown atlas, space or region id, missing, malformed or unfinished data, a broken atlas, any unexpected failure |
 | 3 | `at` only: no queried atlas has a label, surface vertex or voxel within `--max-distance` of the point |
 
 Code 3 does not say the point is outside the brain; the tool does not know the brain's extent.
