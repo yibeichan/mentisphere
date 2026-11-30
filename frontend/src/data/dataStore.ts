@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+import { create } from 'zustand'
+import type { Surface } from '@/state/viewUrl'
+import { DataError, type BuildManifest, type Catalog, type CatalogAtlas } from './surfaceData'
+import { DataUnavailable, disposeScene, loadIndex, loadScene, type SurfaceScene } from './loadScene'
+
+/**
+ * `unavailable`: nothing is served at /data/ (the placeholder scene is shown).
+ * `error`: a data folder is served but cannot be used (nothing is drawn, the message is shown).
+ */
+export type IndexState =
+  | { status: 'loading' }
+  | { status: 'unavailable'; reason: string }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; manifest: BuildManifest; catalog: Catalog }
+
+export type SceneState =
+  | { status: 'idle' }
+  | { status: 'loading'; key: string }
+  | { status: 'ready'; key: string; scene: SurfaceScene }
+  | { status: 'error'; key: string; message: string; retryable: boolean }
+
+interface DataStore {
+  index: IndexState
+  scene: SceneState
+  loadIndex: () => Promise<void>
+  loadScene: (atlas: CatalogAtlas, surface: Surface) => Promise<void>
+  /** Loads a scene that failed again (after a network or server error). */
+  retryScene: (atlas: CatalogAtlas, surface: Surface) => Promise<void>
+}
+
+export const sceneKey = (atlas: string, surface: Surface) => `${atlas}|${surface}`
+
+let latestScene = ''
+
+export const useDataStore = create<DataStore>((set, get) => ({
+  index: { status: 'loading' },
+  scene: { status: 'idle' },
+  loadIndex: async () => {
+    try {
+      const { manifest, catalog } = await loadIndex()
+      set({ index: { status: 'ready', manifest, catalog } })
+    } catch (error) {
+      if (error instanceof DataUnavailable) {
+        set({ index: { status: 'unavailable', reason: error.message } })
+      } else {
+        const message = error instanceof DataError ? error.message : `unexpected error: ${error instanceof Error ? error.message : String(error)}`
+        set({ index: { status: 'error', message } })
+      }
+    }
+  },
+  loadScene: async (atlas, surface) => {
+    const key = sceneKey(atlas.key, surface)
+    const current = get().scene
+    if ((current.status === 'ready' || current.status === 'loading' || current.status === 'error') && current.key === key) return
+    const index = get().index
+    if (index.status !== 'ready') return
+    latestScene = key
+    if (current.status === 'ready') disposeScene(current.scene)
+    set({ scene: { status: 'loading', key } })
+    try {
+      const scene = await loadScene(atlas, surface, index.catalog)
+      if (latestScene !== key) {
+        disposeScene(scene)
+        return
+      }
+      // A load of the same key that started earlier may have finished first: free what it built.
+      const settled = get().scene
+      if (settled.status === 'ready') disposeScene(settled.scene)
+      set({ scene: { status: 'ready', key, scene } })
+    } catch (error) {
+      if (latestScene !== key) return
+      set({
+        scene: {
+          status: 'error',
+          key,
+          message: error instanceof Error ? error.message : String(error),
+          retryable: error instanceof DataError && error.retryable,
+        },
+      })
+    }
+  },
+  retryScene: async (atlas, surface) => {
+    const current = get().scene
+    if (current.status === 'error' && current.key === sceneKey(atlas.key, surface)) set({ scene: { status: 'idle' } })
+    await get().loadScene(atlas, surface)
+  },
+}))

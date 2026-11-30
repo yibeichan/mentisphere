@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+// Fetches the data folder files over the relative `/data/...` contract and builds
+// one BufferGeometry per hemisphere with a vertex color attribute.
+import { BufferAttribute, BufferGeometry, Mesh, Sphere, type Object3D } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { Surface } from '@/state/viewUrl'
+import {
+  checkHemisphereSide,
+  crossCheckCatalog,
+  DataError,
+  HEMIS,
+  paintLabels,
+  parseCatalog,
+  parseLabels,
+  parseManifest,
+  parseTable,
+  type BuildManifest,
+  type Catalog,
+  type CatalogAtlas,
+  type Hemi,
+  type LabelTable,
+} from './surfaceData'
+
+export const DATA_ROOT = '/data/'
+
+export interface HemiScene {
+  hemi: Hemi
+  geometry: BufferGeometry
+  labels: Int32Array
+  baseColors: Float32Array
+  colorAttribute: BufferAttribute
+  bounds: Sphere
+}
+
+export interface SurfaceScene {
+  atlas: CatalogAtlas
+  surface: Surface
+  table: LabelTable
+  hemis: Record<Hemi, HemiScene>
+}
+
+/** Raised when /data/ is not served at all (404, network failure, or an HTML fallback page). */
+export class DataUnavailable extends Error {
+  /** True when the request itself failed (offline, refused), as opposed to a 404 or an HTML page. */
+  readonly network: boolean
+  constructor(message: string, network = false) {
+    super(message)
+    this.network = network
+    this.name = 'DataUnavailable'
+  }
+}
+
+async function fetchRaw(path: string): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(`${DATA_ROOT}${path}`, { cache: 'no-cache' })
+  } catch {
+    throw new DataUnavailable(`could not load ${DATA_ROOT}${path} (network error)`, true)
+  }
+  if (response.status === 404) throw new DataUnavailable(`${DATA_ROOT}${path} was not found`)
+  if (!response.ok) throw new DataError(`could not load ${DATA_ROOT}${path} (HTTP ${response.status})`, true)
+  return response
+}
+
+export async function fetchJson(path: string): Promise<unknown> {
+  const response = await fetchRaw(path)
+  const text = await response.text()
+  // A dev server without a data folder answers unknown paths with its HTML page: that is "nothing served".
+  if (text.trimStart().startsWith('<')) throw new DataUnavailable(`${DATA_ROOT}${path} is an HTML page, not data`)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new DataError(`${DATA_ROOT}${path} is not valid JSON`)
+  }
+}
+
+async function fetchBytes(path: string): Promise<ArrayBuffer> {
+  const response = await fetchRaw(path)
+  return response.arrayBuffer()
+}
+
+export async function loadIndex(): Promise<{ manifest: BuildManifest; catalog: Catalog }> {
+  const [manifestResult, catalogResult] = await Promise.allSettled([fetchJson('build-manifest.json'), fetchJson('catalog.json')])
+  if (manifestResult.status === 'rejected' && catalogResult.status === 'rejected') {
+    // Only when neither file is served is there no data folder; any other failure is a broken folder.
+    const reasons = [manifestResult.reason, catalogResult.reason]
+    const broken = reasons.find((reason) => !(reason instanceof DataUnavailable))
+    if (broken) throw broken
+    throw reasons[0]
+  }
+  if (manifestResult.status === 'rejected') {
+    throw manifestResult.reason instanceof DataUnavailable
+      ? new DataError(`${manifestResult.reason.message}, but catalog.json is served`)
+      : manifestResult.reason
+  }
+  if (catalogResult.status === 'rejected') {
+    throw catalogResult.reason instanceof DataUnavailable
+      ? new DataError(`${catalogResult.reason.message}, but build-manifest.json is served`)
+      : catalogResult.reason
+  }
+  const manifest = parseManifest(manifestResult.value)
+  const catalog = parseCatalog(catalogResult.value)
+  if (!catalog.atlases.some((atlas) => atlas.kind === 'surface')) throw new DataError('catalog.json lists no surface atlas')
+  return { manifest, catalog }
+}
+
+function firstMesh(root: Object3D): Mesh | null {
+  let found: Mesh | null = null
+  root.traverse((object) => {
+    if (found === null && (object as Mesh).isMesh) found = object as Mesh
+  })
+  return found
+}
+
+function geometryOf(gltf: { scene: Object3D }, where: string): BufferGeometry {
+  const mesh = firstMesh(gltf.scene)
+  if (!mesh) throw new DataError(`${where} has no mesh`)
+  const geometry = mesh.geometry
+  const position = geometry.getAttribute('position')
+  if (!position || position.itemSize !== 3) throw new DataError(`${where} has no 3D vertex positions`)
+  if (!geometry.index) throw new DataError(`${where} has no triangle indices`)
+  // Surfaces are drawn as stored: node transforms are not applied, so a GLB with one would be wrong.
+  if (!geometry.getAttribute('normal')) geometry.computeVertexNormals()
+  return geometry
+}
+
+function parseGlb(buffer: ArrayBuffer, where: string): Promise<BufferGeometry> {
+  return new Promise((resolve, reject) => {
+    const unreadable = () => reject(new DataError(`${where} is not a readable GLB file`))
+    try {
+      new GLTFLoader().parse(
+        buffer,
+        '',
+        (gltf) => {
+          try {
+            resolve(geometryOf(gltf, where))
+          } catch (error) {
+            reject(error)
+          }
+        },
+        unreadable,
+      )
+    } catch {
+      // parse throws synchronously on bytes that are neither a GLB nor glTF JSON.
+      unreadable()
+    }
+  })
+}
+
+/** Turns a 404 of a file the catalog promises into a data error with a plain message. */
+function missing(message: string): (error: unknown) => never {
+  return (error) => {
+    if (error instanceof DataUnavailable) throw error.network ? new DataError(error.message, true) : new DataError(message)
+    throw error
+  }
+}
+
+async function loadHemi(atlas: CatalogAtlas, surface: Surface, hemi: Hemi, table: LabelTable): Promise<HemiScene> {
+  const template = atlas.template as string
+  const glbPath = `surfaces/${template}/${hemi}.${surface}.glb`
+  const labelsPath = `labels/${atlas.key}/${template}/${hemi}.labels.bin`
+  const [glb, labelBytes] = await Promise.all([
+    fetchBytes(glbPath).catch(missing(`the ${surface} surface of template ${template} (${hemi}) is not in the data folder`)),
+    fetchBytes(labelsPath).catch(missing(`the ${hemi} labels of atlas ${atlas.key} are not in the data folder`)),
+  ])
+  const geometry = await parseGlb(glb, glbPath)
+  const positions = geometry.getAttribute('position')
+  const nVertices = positions.count
+  if (surface === 'midthickness') {
+    let sum = 0
+    for (let i = 0; i < nVertices; i++) sum += positions.getX(i)
+    checkHemisphereSide(hemi, sum / Math.max(1, nVertices), glbPath)
+  }
+  const labels = parseLabels(labelBytes, nVertices, hemi, table)
+  const baseColors = paintLabels(labels, table)
+  const colorAttribute = new BufferAttribute(new Float32Array(baseColors), 3)
+  geometry.setAttribute('color', colorAttribute)
+  geometry.computeBoundingSphere()
+  return { hemi, geometry, labels, baseColors, colorAttribute, bounds: geometry.boundingSphere as Sphere }
+}
+
+export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {
+  if (atlas.kind !== 'surface' || atlas.template === null) throw new DataError(`atlas ${atlas.key} is not a surface atlas`)
+  const table = parseTable(
+    await fetchJson(`labels/${atlas.key}/table.json`).catch(missing(`labels/${atlas.key}/table.json is not in the data folder`)),
+    atlas.key,
+  )
+  crossCheckCatalog(catalog, atlas.key, table)
+  const hemis = await Promise.all(HEMIS.map((hemi) => loadHemi(atlas, surface, hemi, table)))
+  return { atlas, surface, table, hemis: { L: hemis[0], R: hemis[1] } }
+}
+
+export function disposeScene(scene: SurfaceScene): void {
+  for (const hemi of HEMIS) scene.hemis[hemi].geometry.dispose()
+}
