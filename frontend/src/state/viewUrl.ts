@@ -193,7 +193,10 @@ export function decodeViewState(search: string): DecodedViewState {
     const seen = new Set<string>()
     let tooMany = false
     for (const id of idsRaw.split(',')) {
-      if (!isValidRegionId(id)) {
+      if (id.startsWith('proxy:')) {
+        // Links made while the viewer had 12 placeholder regions: nothing draws them any more.
+        fail('ids', `"${id}" names a removed placeholder region and is ignored`)
+      } else if (!isValidRegionId(id)) {
         fail('ids', `invalid region id "${id}"`)
       } else if (state.ids.length >= MAX_IDS) {
         tooMany = true

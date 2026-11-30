@@ -1,113 +1,71 @@
 // SPDX-License-Identifier: Apache-2.0
-import { expect, test } from '@playwright/test'
-import { PNG } from 'pngjs'
-
-async function expectCanvasHasRendered(page: import('@playwright/test').Page) {
-  const canvas = page.locator('canvas')
-  await expect(canvas).toBeVisible()
-
-  await expect
-    .poll(async () => {
-      const screenshot = await canvas.screenshot()
-      const png = PNG.sync.read(screenshot)
-      const sampledColors = new Set<string>()
-      const stepX = Math.max(1, Math.floor(png.width / 12))
-      const stepY = Math.max(1, Math.floor(png.height / 12))
-
-      for (let y = 0; y < png.height; y += stepY) {
-        for (let x = 0; x < png.width; x += stepX) {
-          const pixelIndex = (png.width * y + x) << 2
-          sampledColors.add(
-            [
-              png.data[pixelIndex],
-              png.data[pixelIndex + 1],
-              png.data[pixelIndex + 2],
-              png.data[pixelIndex + 3],
-            ].join(','),
-          )
-        }
-      }
-
-      return sampledColors.size > 1
-    })
-    .toBe(true)
-}
+// URL state and the no-data page. The surface itself is covered in surface.spec.ts.
+import { expect, test, type Page } from '@playwright/test'
 
 // Matches /data/ at the site root only; Vite also serves source files under src/data/.
 const isDataUrl = (url: URL) => url.pathname.startsWith('/data/')
+const origin = 'http://127.0.0.1:3000'
 
-// These tests cover the 12-region placeholder scene, which the app shows when /data/ is not served.
-// The data folder is hidden for them; surface.spec.ts covers the scene drawn from data.
-test.beforeEach(async ({ page }) => {
+async function hideData(page: Page) {
   await page.route(isDataUrl, (route) => route.fulfill({ status: 404, body: 'not found' }))
-})
+}
 
-test('loads the atlas and renders the 3D canvas', async ({ page }) => {
+test('without a data folder the page says so and shows how to build and serve one', async ({ page }) => {
+  await hideData(page)
   await page.goto('/')
 
-  await expect(page.getByPlaceholder('Search brain regions or functions...')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Region Information' })).toBeVisible()
-  await expectCanvasHasRendered(page)
+  const panel = page.getByRole('status', { name: 'No data folder' })
+  await expect(panel).toContainText('No data folder is being served')
+  await expect(panel).toContainText('cd pipeline && uv run --locked menti-pipeline build-demo <dir>')
+  await expect(panel).toContainText('MENTI_DATA=<dir> npm run dev')
+  await expect(panel).toContainText('menti serve --data <dir>')
+  await expect(panel).toContainText('docs/DATA.md')
+  await expect(page.locator('canvas')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('search selects a region and opens its learning details', async ({ page }) => {
+test('a dev server answering /data/ with its HTML page counts as no data', async ({ page }) => {
+  await page.route(isDataUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
   await page.goto('/')
-
-  await page.getByPlaceholder('Search brain regions or functions...').fill('memory')
-  await page.getByRole('button', { name: /Hippocampus/ }).click()
-
-  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
-  await expect(page.getByText('Episodic memory', { exact: true })).toBeVisible()
-  await expect(page.getByText(/Scoville and Milner/)).toBeVisible()
+  await expect(page.getByRole('status', { name: 'No data folder' })).toContainText('HTML page, not data')
 })
 
-test('enters quiz mode and shows the first prompt', async ({ page }) => {
-  await page.goto('/')
+test('a link from the time of the placeholder regions loads, names what is ignored and keeps the rest', async ({ page }) => {
+  await page.goto('/?v=1&ids=proxy:hippocampus,demo:R_8&view=posterior')
 
-  await page.getByRole('button', { name: 'Quiz' }).click()
-
-  await expect(page.getByRole('heading', { name: 'Find The Region' })).toBeVisible()
-  await expect(page.getByText('Prompt')).toBeVisible()
-  await expect(page.getByText('Hippocampus')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
-  await expect(page.getByText('Correct').locator('..').getByText('0')).toBeVisible()
-  await expect(page.getByText('Answered').locator('..').getByText('0')).toBeVisible()
-})
-
-test('view and camera controls are available', async ({ page }) => {
-  await page.goto('/')
-
-  await page.getByRole('button', { name: 'Deep' }).click()
-  await page.getByRole('button', { name: 'Left' }).click()
-
-  await expect(page.getByRole('button', { name: 'Deep' })).toHaveClass(/bg-slate-950/)
-  await expect(page.getByRole('button', { name: 'Left' })).toHaveClass(/bg-sky-700/)
-  await expectCanvasHasRendered(page)
+  const notice = page.getByRole('status', { name: 'URL notice' })
+  await expect(notice).toContainText('proxy:hippocampus')
+  await expect(notice).toContainText('removed placeholder region')
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('loading a URL with view state sets the UI', async ({ page }) => {
-  await page.goto('/?v=1&ids=proxy:hippocampus&view=posterior')
+  await page.goto('/?v=1&ids=demo:L_2&view=posterior&hemi=left')
 
-  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Back' })).toHaveClass(/bg-sky-700/)
+  await expect(page.getByRole('heading', { name: 'Demo parcel 2 (L)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'LH' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('interaction updates the URL without adding history entries', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('combobox', { name: 'Atlas' })).toBeVisible()
   const historyLength = await page.evaluate(() => window.history.length)
 
   await page.getByRole('button', { name: 'Top' }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('superior')
 
-  await page.getByPlaceholder('Search brain regions or functions...').fill('memory')
-  await page.getByRole('button', { name: /Hippocampus/ }).click()
-  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus')
+  await page.getByPlaceholder('Search regions of this atlas...').fill('parcel 3')
+  await page.getByRole('button', { name: /demo:R_3/ }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_3')
 
   expect(await page.evaluate(() => window.history.length)).toBe(historyLength)
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Top' })).toHaveClass(/bg-sky-700/)
+  await expect(page.getByRole('heading', { name: 'Demo parcel 3 (R)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Top' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a hand-typed URL is not rewritten on load and problems are shown', async ({ page }) => {
@@ -117,12 +75,12 @@ test('a hand-typed URL is not rewritten on load and problems are shown', async (
   const notice = page.getByRole('status', { name: 'URL notice' })
   await expect(notice).toContainText('foo: unknown parameter ignored')
   await expect(notice).toContainText('newer URL version 2')
-  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+  expect(page.url()).toBe(`${origin}${typed}`)
 
   // A newer version stays read-only even after interaction.
   await page.getByRole('button', { name: 'Top' }).click()
-  await expect(page.getByRole('button', { name: 'Top' })).toHaveClass(/bg-sky-700/)
-  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+  await expect(page.getByRole('button', { name: 'Top' })).toHaveAttribute('aria-pressed', 'true')
+  expect(page.url()).toBe(`${origin}${typed}`)
 
   await notice.getByRole('button', { name: 'Dismiss' }).click()
   await expect(notice).toHaveCount(0)
@@ -142,40 +100,16 @@ test('unknown parameters survive a rewrite and values are shown as text', async 
   expect(await page.evaluate(() => (window as unknown as { __x?: number }).__x)).toBeUndefined()
 })
 
-test('free preset keeps the URL view and back navigation re-reads the URL', async ({ page }) => {
+test('back navigation re-reads the URL', async ({ page }) => {
   await page.goto('/?view=inferior')
-  await page.getByRole('button', { name: 'Free' }).click()
-  await page.getByRole('button', { name: 'Deep' }).click()
-  await page.getByRole('button', { name: 'Left' }).click()
+  await page.getByRole('button', { name: 'LH' }).click()
   await expect.poll(() => new URL(page.url()).searchParams.get('hemi')).toBe('left')
-  await page.getByRole('button', { name: 'Free' }).click()
-  expect(new URL(page.url()).searchParams.get('hemi')).toBe('left')
 
   await page.evaluate(() => {
     window.history.pushState(null, '', '/?v=1&view=posterior')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
-  await expect(page.getByRole('button', { name: 'Back' })).toHaveClass(/bg-sky-700/)
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Both' })).toHaveAttribute('aria-pressed', 'true')
   expect(page.url()).toContain('view=posterior')
-})
-
-test('without a data folder the placeholder regions work and a notice says why', async ({ page }) => {
-  await page.goto('/')
-
-  const notice = page.getByRole('status', { name: 'Data notice' })
-  await expect(notice).toContainText('No data folder is available')
-  await expect(notice).toContainText('12 placeholder regions')
-  await expect(notice).toContainText('docs/DATA.md')
-  await expect(page.getByRole('status', { name: 'Demo data' })).toHaveCount(0)
-
-  await page.getByPlaceholder('Search brain regions or functions...').fill('memory')
-  await page.getByRole('button', { name: /Hippocampus/ }).click()
-  await expect(page.getByRole('heading', { name: 'Hippocampus' })).toBeVisible()
-})
-
-test('a dev server answering /data/ with its HTML page counts as no data', async ({ page }) => {
-  await page.route(isDataUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
-  await page.goto('/')
-  await expect(page.getByRole('status', { name: 'Data notice' })).toContainText('HTML page, not data')
-  await expect(page.getByPlaceholder('Search brain regions or functions...')).toBeVisible()
 })

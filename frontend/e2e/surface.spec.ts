@@ -51,15 +51,14 @@ async function waitForSurface(page: Page) {
   await expect.poll(async () => distanceFromBackground(await pixelUpRight(page))).toBeGreaterThan(40)
 }
 
-test('shows the demo banner, the surface atlas switch and no placeholder search', async ({ page }) => {
+test('shows the demo banner, the surface atlas switch', async ({ page }) => {
   await page.goto('/')
 
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('synthetic demo data')
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('docs/DATA.md')
   const atlas = page.getByRole('combobox', { name: 'Atlas' })
   await expect(atlas.locator('option')).toHaveText(['Demo parcellation (synthetic)', 'Second demo parcellation (synthetic)'])
-  await expect(page.getByRole('status', { name: 'Data notice' })).toHaveCount(0)
-  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'No data folder' })).toHaveCount(0)
   await waitForSurface(page)
 })
 
@@ -104,15 +103,15 @@ test('the URL highlights the region it names and a click elsewhere moves the hig
 })
 
 test('selection keeps ids of other atlases and a click on the background clears only this atlas', async ({ page }) => {
-  await page.goto(`${RIGHT}&ids=proxy:hippocampus`)
+  await page.goto(`${RIGHT}&ids=other:hippocampus`)
   await waitForSurface(page)
   await clickUpRight(page)
-  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus,demo:R_8')
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('other:hippocampus,demo:R_8')
   await expect(page.locator('aside')).toContainText('1 highlighted id(s) belong to other atlases')
 
   const box = await canvasBox(page)
   await page.mouse.click(box.x + 6, box.y + box.height - 60)
-  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('proxy:hippocampus')
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('other:hippocampus')
 })
 
 test('atlas, surface, hemisphere and view controls update the URL and survive a reload', async ({ page }) => {
@@ -218,7 +217,7 @@ test('the panel says when the selected region is on a hemisphere that is not dra
   await expect(page.getByRole('status', { name: 'Hidden hemisphere' })).toHaveCount(0)
 })
 
-test('an incomplete data folder is refused with an alert, not replaced by the placeholder regions', async ({ page }) => {
+test('an incomplete data folder is refused with an alert, not replaced by the no-data page', async ({ page }) => {
   await page.route('**/data/build-manifest.json', async (route) => {
     const response = await route.fetch()
     const manifest = await response.json()
@@ -227,15 +226,14 @@ test('an incomplete data folder is refused with an alert, not replaced by the pl
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('incomplete')
   await expect(page.getByRole('alert')).toContainText('cannot be used')
-  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
-  await expect(page.getByRole('status', { name: 'Data notice' })).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'No data folder' })).toHaveCount(0)
 })
 
 test('a catalog without its manifest is a data error, not "no data"', async ({ page }) => {
   await page.route('**/data/build-manifest.json', (route) => route.fulfill({ status: 404, body: 'not found' }))
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('build-manifest.json was not found, but catalog.json is served')
-  await expect(page.getByPlaceholder('Search brain regions or functions...')).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'No data folder' })).toHaveCount(0)
 })
 
 test('a catalog that disagrees with the label table is refused', async ({ page }) => {

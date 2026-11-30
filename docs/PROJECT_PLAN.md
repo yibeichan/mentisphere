@@ -186,15 +186,16 @@ frontend/src/
     BrainViewer/
     Controls/
     InfoPanel/
-    QuizPanel/
     SearchBar/
   data/
-    citations.ts
-    regions.ts
+    surfaceData.ts
+    loadScene.ts
+    dataStore.ts
+  state/
+    viewUrl.ts
+    urlSync.ts
   store/
     brainStore.ts
-  types/
-    brain.ts
 
 backend/
   api/

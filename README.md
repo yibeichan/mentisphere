@@ -1,26 +1,23 @@
 # MentiSphere
 
-Interactive 3D brain learning app for exploring brain regions, practicing recall, and reading concise source-backed anatomy notes.
+Interactive 3D viewer of real brain anatomy: cortical surfaces colored by atlas parcels, with links to exact views.
 
-MentiSphere is currently an early learning-tool prototype. It has a working React/Three.js frontend, a FastAPI backend, shared starter region metadata, search, region details, camera/view controls, and quiz mode. The 3D anatomy is still a simplified educational proxy; real cortical surface and atlas meshes are planned.
-
-![MentiSphere showing hippocampus search and region details](docs/images/mentisphere-preview.png)
+MentiSphere is an early prototype. The React/Three.js frontend draws the brain from a built data folder (`$MENTI_DATA`, see [docs/DATA.md](docs/DATA.md)); it ships no atlas or surface files. A synthetic demo dataset can be generated for trying it out. Real fsLR and fsaverage surfaces and atlases are built from licensed sources by the pipeline as it is completed.
 
 ## What Works Today
 
-- Interactive 3D brain-region proxies with hover and selection states.
-- Search by region name, anatomy term, or associated function.
-- Region details with summaries, related regions, functions, and citations.
-- Surface/deep/both view filters.
-- Camera presets for common perspectives.
-- Quiz mode for practicing region localization.
-- FastAPI endpoints for region listing, lookup, and search.
+- Both hemispheres of a data folder's surface, colored by the selected atlas, with an atlas switch and midthickness/inflated surfaces.
+- Click or search to select a region; the side panel shows its id, name, atlas, hemisphere, license and citation.
+- Hemisphere and view controls (lateral, medial, top, bottom, front, back); atlas, selection, surface, hemisphere and view are in the URL, so a link reopens the same view ([docs/URL_STATE.md](docs/URL_STATE.md)).
+- A banner for synthetic demo data, and an error instead of wrong colors when the data is inconsistent.
+- A page that says how to build and serve a data folder when none is available.
+- FastAPI endpoints for the starter region metadata (not used by the viewer).
 - CI for frontend build/lint/typecheck and backend tests.
 - Browser smoke tests for the main learning flows.
 
 ## Roadmap
 
-The 12 proxy regions are the current state and are to be replaced by real anatomy:
+Planned, on top of the viewer:
 
 - Real fsLR 32k and fsaverage cortical surfaces, colored by an atlas: HCP-MMP 1.0, Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain, Brodmann and Schaefer 2018.
 - Real subcortical meshes, including the Tian S4 subcortical atlas.
@@ -82,7 +79,14 @@ python3.12 -m venv .venv312
 .venv312/bin/python -m pip install -r backend/requirements.txt
 ```
 
-To build atlas data, set `MENTI_DATA` to a local folder outside the repository (see [docs/DATA.md](docs/DATA.md)). The pipeline stages that use it are not implemented yet.
+Without data the app shows a page with these steps. Build the synthetic demo dataset into a new folder outside the repository, then run the app with it:
+
+```bash
+cd pipeline && uv run --locked menti-pipeline build-demo <dir> && cd ..
+MENTI_DATA=<dir> npm run dev
+```
+
+`menti serve --data <dir>` serves the same folder with the built frontend. A relative `MENTI_DATA` is taken from the repository root. Real atlas data is built into `MENTI_DATA` by the pipeline stages as they are implemented (see [docs/DATA.md](docs/DATA.md)).
 
 ## Development
 
@@ -119,7 +123,7 @@ GET /api/search?q=memory
 
 ## Data Notes
 
-The current region metadata is a small educational starter set, not a complete anatomical atlas. Functional descriptions are deliberately conservative and should be treated as learning summaries, not medical advice.
+The starter region metadata behind the `/api/regions` endpoints is a small educational set, not an atlas, and the viewer does not use it. Functional descriptions are deliberately conservative and should be treated as learning summaries, not medical advice.
 
 Atlas assets are not bundled. Each source has a license entry in `pipeline/sources.yaml`, and a source will be used only when its license is audited, local use is allowed and a checksum is recorded. Downloaded files and built meshes will live in `$MENTI_DATA`, outside git. See [docs/DATA.md](docs/DATA.md).
 
