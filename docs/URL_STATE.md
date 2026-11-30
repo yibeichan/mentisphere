@@ -22,6 +22,16 @@ Example:
 | `overlay` | Result file, relative path | see below | none |
 | `opacity` | Overlay opacity | decimal from 0 to 1 | `1` |
 
+## Command-line links
+
+`menti show` prints a link in this schema (see `menti/README.md`). Its encoder is
+`menti/src/menti/viewurl.py`, a port of `encodeViewState`: same validation, parameter order and
+opacity text (ties round up, as `toFixed`). `docs/url-state-vectors.json` lists states with the exact
+query they encode to, and states both encoders must refuse; `menti/tests/test_viewurl.py` and
+`frontend/src/state/viewUrl.test.ts` both read it, so a change to the schema in one language fails
+the other's tests until the file and both encoders agree. `menti show` is stricter than the viewer
+on one point: it refuses ids from an atlas other than `--atlas`, though the schema allows them.
+
 ## Region ids
 
 An id is `<atlas>:<label>`, matched by `^[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._-]*$`.
