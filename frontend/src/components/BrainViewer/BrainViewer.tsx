@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { useMemo, useRef } from 'react'
 import { Mesh } from 'three'
 import { useFrame } from '@react-three/fiber'
