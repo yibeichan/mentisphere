@@ -329,24 +329,51 @@ def test_cli_refuses_remote_host_and_incomplete_folder(world, capsys):
     assert "unfinished build" in capsys.readouterr().err
 
 
+def _fake_run(seen):
+    """Stands in for uvicorn.run: records the app, the options and the address of the bound socket."""
+    def run(app, **kw):
+        seen.update(app=app, kw=kw)
+        with socket.socket(fileno=os.dup(kw["fd"])) as s:
+            seen["addr"] = s.getsockname()
+    return run
+
+
 def test_allow_remote_warns_and_drops_host_check(world, monkeypatch, capsys):
     import uvicorn
     seen = {}
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(app=app, **kw))
-    serve(world["data"], world["dist"], host="0.0.0.0", port=9, allow_remote=True)
+    monkeypatch.setattr(uvicorn, "run", _fake_run(seen))
+    port = _free_port()
+    serve(world["data"], world["dist"], host="0.0.0.0", port=port, allow_remote=True)
     assert "without authentication" in capsys.readouterr().err
-    assert seen["host"] == "0.0.0.0"
+    assert seen["addr"] == ("0.0.0.0", port)
     assert call(seen["app"], "/data/catalog.json", host="lab.example")[0] == 200
 
 
 def test_default_binds_loopback(world, monkeypatch, capsys):
     import uvicorn
+    from menti.cli import build_parser
+    defaults = build_parser().parse_args(["serve"])
+    assert (defaults.host, defaults.port) == ("127.0.0.1", 8765)
     seen = {}
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(app=app, **kw))
-    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"])]) == 0
-    assert seen["host"] == "127.0.0.1" and seen["port"] == 8765
+    monkeypatch.setattr(uvicorn, "run", _fake_run(seen))
+    port = _free_port()
+    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]),
+                 "--port", str(port)]) == 0
+    assert seen["addr"] == ("127.0.0.1", port)
     assert "warning" not in capsys.readouterr().err
     assert call(seen["app"], "/data/catalog.json", host="lab.example")[0] == 421
+
+
+def test_server_limits_are_set(world, monkeypatch):
+    import uvicorn
+    from menti.server import KEEP_ALIVE_SECONDS, MAX_CONNECTIONS, MAX_HEADER_BYTES
+    seen = {}
+    monkeypatch.setattr(uvicorn, "run", _fake_run(seen))
+    serve(world["data"], world["dist"], port=_free_port())
+    kw = seen["kw"]
+    assert kw["timeout_keep_alive"] == KEEP_ALIVE_SECONDS <= 10
+    assert kw["h11_max_incomplete_event_size"] == MAX_HEADER_BYTES <= 65536
+    assert kw["limit_concurrency"] == MAX_CONNECTIONS and kw["http"].__name__ == "Protocol"
 
 
 def test_uds_path_that_is_a_file_refused(world, tmp_path):
@@ -522,11 +549,12 @@ def test_port_in_use_exits_2_with_error_message(world):
             proc = _start(world, "--port", str(port), *flags)
             out, err = proc.communicate(timeout=60)
             assert proc.returncode == 2, (out, err)
-            assert b"menti: error: server failed to start" in err
+            assert b"menti: error: port" in err and b"is already in use" in err
+            assert b"serving on" not in err  # nothing is announced before the bind succeeds
             if flags:
                 assert out == b""
             else:
-                assert json.loads(out)["error"].startswith("server failed to start")
+                assert "already in use" in json.loads(out)["error"]
 
 
 @pytest.mark.parametrize("port", ["0", "65536", "99999", "-1", "abc", ""])
@@ -542,11 +570,18 @@ def test_bad_port_refused(world, port, capsys, monkeypatch):
 
 def test_ipv6_host_with_brackets(world, monkeypatch, capsys):
     import uvicorn
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except OSError:
+        pytest.skip("no IPv6 loopback")
     seen = {}
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(kw))
-    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]), "--host", "[::1]"]) == 0
-    assert seen["host"] == "::1"
-    assert "serving on http://[::1]:8765/" in capsys.readouterr().err
+    monkeypatch.setattr(uvicorn, "run", _fake_run(seen))
+    port = _free_port()
+    assert main(["--data", str(world["data"]), "serve", "--frontend", str(world["dist"]), "--host", "[::1]",
+                 "--port", str(port)]) == 0
+    assert seen["addr"][:2] == ("::1", port)
+    assert f"serving on http://[::1]:{port}/" in capsys.readouterr().err
 
 
 def test_unlink_only_our_socket():
@@ -589,3 +624,230 @@ def test_unix_socket_removed_on_signal(world, sig_name):
         if proc.poll() is None:
             _stop(proc)
         shutil.rmtree(sock_dir, ignore_errors=True)
+
+
+def test_permission_denied_is_not_reported_as_in_use(world):
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", 1))
+            pytest.skip("privileged ports are bindable here")
+        except PermissionError:
+            pass
+        except OSError:
+            pytest.skip("port 1 unavailable for another reason")
+    proc = _start(world, "--port", "1")
+    out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 2 and b"permission denied" in err and b"already in use" not in err
+
+
+def test_failed_bind_announces_nothing(world, capsys):
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        with pytest.raises(MentiError, match="already in use"):
+            serve(world["data"], world["dist"], port=busy.getsockname()[1])
+    assert "serving on" not in capsys.readouterr().err
+
+
+# --- review round 2 ---------------------------------------------------------------------------
+
+def test_oversized_headers_refused_with_431(app):
+    status, headers, _ = call(app, "/data/catalog.json", extra_headers={"X-Big": "a" * 20000})
+    assert status == 431 and headers["x-content-type-options"] == "nosniff"
+    many = {f"X-{i}": "v" * 100 for i in range(200)}
+    assert call(app, "/data/catalog.json", extra_headers=many)[0] == 431
+    assert call(app, "/data/catalog.json", extra_headers={"X-Ok": "a" * 2000})[0] == 200
+
+
+@pytest.fixture
+def threaded_server(world, monkeypatch):
+    """The real protocol class and limits, in-process, so a timeout can be shortened for the test."""
+    import threading
+
+    import uvicorn
+
+    import menti.server as srv
+    monkeypatch.setattr(srv, "REQUEST_TIMEOUT_SECONDS", 1)
+    port = _free_port()
+    config = uvicorn.Config(srv.create_app(world["data"], world["dist"], LOOPBACK), host="127.0.0.1", port=port,
+                            http=srv.request_protocol(), log_level="warning",
+                            h11_max_incomplete_event_size=srv.MAX_HEADER_BYTES,
+                            limit_concurrency=srv.MAX_CONNECTIONS)
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 20
+    while not server.started and time.time() < deadline:
+        time.sleep(0.05)
+    assert server.started
+    yield port
+    server.should_exit = True
+    thread.join(timeout=20)
+
+
+def _closed_within(sock: socket.socket, seconds: float) -> bool:
+    sock.settimeout(seconds)
+    try:
+        return sock.recv(100) == b""
+    except socket.timeout:
+        return False
+    except ConnectionError:
+        return True
+
+
+def test_half_sent_request_is_dropped(threaded_server):
+    port = threaded_server
+    with socket.create_connection(("127.0.0.1", port)) as c:
+        c.sendall(b"GET /data/catalog.json HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+        assert _closed_within(c, 6), "server kept a half-sent request open"
+
+
+def test_dribbled_request_is_dropped_at_the_deadline(threaded_server):
+    port = threaded_server
+    start = time.time()
+    with socket.create_connection(("127.0.0.1", port)) as c:
+        c.sendall(b"GET /data/catalog.json HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+        closed = False
+        while time.time() - start < 6 and not closed:
+            try:
+                c.sendall(b"X: 1\r\n")
+            except OSError:
+                closed = True
+                break
+            closed = _closed_within(c, 0.2)
+        assert closed and time.time() - start < 5, "a client sending a byte at a time kept the connection open"
+
+
+def test_complete_requests_and_keep_alive_still_work(threaded_server):
+    port = threaded_server
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as c:
+        assert c.get("/data/catalog.json").status_code == 200
+        time.sleep(0.3)
+        assert c.get("/data/catalog.json").status_code == 200  # same connection, within the deadline
+        assert c.get("/data/catalog.json", headers={"X-Big": "a" * 20000}).status_code == 431
+
+
+def test_stops_reading_when_the_client_disconnects(world):
+    from menti.server import FdResponse, open_regular
+    path = world["data"] / "subcortex/demo-sub/V_7.glb"
+    path.write_bytes(b"x" * 8_000_000)
+    fd, st = open_regular(world["data"], "subcortex/demo-sub/V_7.glb")
+    sent = {"bytes": 0}
+    messages = iter([{"type": "http.request", "body": b"", "more_body": False}])
+
+    async def receive():
+        try:
+            return next(messages)
+        except StopIteration:
+            await asyncio.sleep(0.02)
+            return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent["bytes"] += len(message.get("body", b""))
+        await asyncio.sleep(0.005)
+
+    asyncio.run(FdResponse(fd, st.st_size, "model/gltf-binary", False)({"type": "http"}, receive, send))
+    assert 0 < sent["bytes"] < 8_000_000
+    with pytest.raises(OSError):
+        os.fstat(fd)  # closed
+
+
+def test_etag_and_last_modified_allow_revalidation(app, world):
+    status, headers, body = call(app, "/data/catalog.json")
+    etag, modified = headers["etag"], headers["last-modified"]
+    assert status == 200 and etag.startswith('W/"') and modified.endswith("GMT")
+    status, headers, body = call(app, "/data/catalog.json", extra_headers={"If-None-Match": etag})
+    assert (status, body) == (304, b"") and headers["etag"] == etag
+    assert call(app, "/data/catalog.json", extra_headers={"If-None-Match": f'"x", {etag}'})[0] == 304
+    assert call(app, "/data/catalog.json", extra_headers={"If-None-Match": '"other"'})[0] == 200
+    assert call(app, "/data/catalog.json", extra_headers={"If-Modified-Since": modified})[0] == 304
+    assert call(app, "/data/catalog.json", extra_headers={"If-Modified-Since": "Mon, 01 Jan 2001 00:00:00 GMT"})[0] == 200
+    assert call(app, "/data/catalog.json", extra_headers={"If-Modified-Since": "garbage"})[0] == 200
+    # If-None-Match wins over If-Modified-Since
+    assert call(app, "/data/catalog.json", extra_headers={"If-None-Match": '"other"', "If-Modified-Since": modified})[0] == 200
+    # a changed file gets a new validator and a full response
+    path = world["data"] / "catalog.json"
+    path.write_bytes(path.read_bytes() + b" ")
+    assert call(app, "/data/catalog.json", extra_headers={"If-None-Match": etag})[0] == 200
+    # the frontend too
+    _, fh, _ = call(app, "/assets/app.js")
+    assert call(app, "/assets/app.js", extra_headers={"If-None-Match": fh["etag"]})[0] == 304
+
+
+# --- startup validation does not follow links or block on pipes ---------------------------------
+
+def _alarm(seconds: int = 15):
+    import signal
+
+    def handler(signum, frame):
+        raise AssertionError("blocked reading a special file")
+    signal.signal(signal.SIGALRM, handler)
+    signal.alarm(seconds)
+
+
+@pytest.fixture
+def alarm():
+    import signal
+    _alarm()
+    yield
+    signal.alarm(0)
+
+
+@pytest.mark.parametrize("victim", ["catalog.json", "build-manifest.json"])
+@pytest.mark.parametrize("kind", ["fifo", "symlink"])
+@pytest.mark.parametrize("command", ["show", "serve", "resolve"])
+def test_startup_refuses_links_and_pipes(demo, world_dist, alarm, capsys, victim, kind, command):
+    path = demo / victim
+    if kind == "fifo":
+        path.unlink()
+        os.mkfifo(path)
+    else:
+        real = demo.parent / f"real-{victim}"
+        path.rename(real)
+        path.symlink_to(real)
+    argv = {"show": ["show", "demo:L_1"], "resolve": ["resolve", "x"],
+            "serve": ["serve", "--frontend", str(world_dist), "--port", str(_free_port())]}[command]
+    start = time.time()
+    assert main(["--data", str(demo), *argv, "--text"]) == 2
+    assert "not a regular file" in capsys.readouterr().err
+    assert time.time() - start < 5
+
+
+def test_create_app_refuses_symlinked_catalog(world):
+    real = world["root"] / "real-catalog.json"
+    (world["data"] / "catalog.json").rename(real)
+    (world["data"] / "catalog.json").symlink_to(real)
+    with pytest.raises(MentiError, match="not a regular file"):
+        create_app(world["data"], world["dist"])
+
+
+def test_symlinked_or_piped_label_table_refused(demo, alarm):
+    from menti.data import Data
+    table = demo / "labels/demo/table.json"
+    real = demo.parent / "real-table.json"
+    table.rename(real)
+    table.symlink_to(real)
+    with pytest.raises(MentiError, match="not a regular file"):
+        Data(demo).table("demo")
+    table.unlink()
+    os.mkfifo(table)
+    with pytest.raises(MentiError, match="not a regular file"):
+        Data(demo).table("demo")
+    table.unlink()
+    with pytest.raises(MentiError, match="missing file"):
+        Data(demo).table("demo")
+
+
+def test_hard_linked_catalog_is_still_readable_by_the_lookup_commands(demo):
+    """Only serving refuses hard links; resolve and at read data folders that dedup files."""
+    from menti.data import Data
+    os.link(demo / "catalog.json", demo.parent / "second-name.json")
+    assert Data(demo).regions
+
+
+@pytest.fixture
+def world_dist(tmp_path):
+    dist = tmp_path / "fe-dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html></html>")
+    return dist

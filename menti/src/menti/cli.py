@@ -64,11 +64,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--base-url", default=DEFAULT_BASE_URL, metavar="URL",
                    help=f"where the app is served (default {DEFAULT_BASE_URL}, the `menti serve` address)")
     v = sub.add_parser("serve", parents=[common],
-                       help="serve the data folder and the built app on a local port or socket")
+                       help="serve the data folder and the built app on a local port or socket",
+                       description="Serve the data folder and the built app. There is no authentication: a TCP "
+                                   "port, even on 127.0.0.1, is reachable by every user of this machine, and "
+                                   "another user may bind the port first. On a shared machine such as an HPC "
+                                   "node use --uds PATH (a Unix socket readable only by you).")
     v.add_argument("--frontend", metavar="DIR", help="built frontend (default: frontend/dist of this checkout)")
     v.add_argument("--host", default=DEFAULT_HOST, help=f"address to bind (default {DEFAULT_HOST})")
     v.add_argument("--port", type=port_number, default=DEFAULT_PORT, help=f"TCP port, 1 to 65535 (default {DEFAULT_PORT})")
-    v.add_argument("--uds", metavar="PATH", help="listen on this Unix socket instead of a TCP port")
+    v.add_argument("--uds", metavar="PATH", help="listen on this Unix socket (mode 0600) instead of a TCP port; use it on shared machines")
     v.add_argument("--allow-remote", action="store_true",
                    help="allow a non-loopback --host (no authentication; anyone who can connect reads the data)")
     return ap

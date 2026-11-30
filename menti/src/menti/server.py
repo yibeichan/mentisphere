@@ -9,10 +9,13 @@ This is a trust boundary: the request path is untrusted input that selects a loc
 """
 from __future__ import annotations
 
+import asyncio
+import errno
 import os
 import re
 import socket
 import stat
+from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +26,7 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .data import Data, MentiError
+from .data import Data, MentiError, open_regular
 from .viewurl import DEFAULT_HOST, DEFAULT_PORT
 
 LOOPBACK_NAMES = ("127.0.0.1", "::1", "localhost")
@@ -73,40 +76,10 @@ def is_layout_path(rel: str) -> bool:
     )
 
 
-def open_regular(root: Path, rel: str) -> tuple[int, os.stat_result] | None:
-    """Open `root/rel` and return (fd, fstat), or None.
-
-    No component may be a symlink (O_NOFOLLOW at every step, relative to the parent's fd), and the
-    file must be a regular file with a single hard link, so nothing outside the folder can be
-    reached by a link inside it. The caller serves from the returned fd, not by reopening the path.
-    """
-    parts = rel.split("/")
-    if any(part in ("", ".", "..") for part in parts):
-        return None
-    try:
-        dirfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-    except OSError:
-        return None
-    try:
-        for part in parts[:-1]:
-            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
-            os.close(dirfd)
-            dirfd = nxt
-        # O_NONBLOCK: opening a FIFO must not hang the server.
-        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dirfd)
-    except OSError:
-        return None
-    finally:
-        os.close(dirfd)
-    st = os.fstat(fd)
-    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-        os.close(fd)
-        return None
-    return fd, st
-
-
 class FdResponse:
-    """Streams an already opened file descriptor (closed when the response ends)."""
+    """Streams an already opened file descriptor (closed when the response ends).
+
+    Stops reading when the client disconnects."""
 
     def __init__(self, fd: int, size: int, media_type: str, head_only: bool,
                  headers: dict[str, str] | None = None):
@@ -114,22 +87,54 @@ class FdResponse:
         self.headers = headers or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        gone = asyncio.Event()
+
+        async def watch() -> None:
+            while True:
+                if (await receive())["type"] == "http.disconnect":
+                    gone.set()
+                    return
+
+        watcher = asyncio.ensure_future(watch())
         try:
             headers = [(b"content-type", self.media_type.encode()), (b"content-length", str(self.size).encode())]
             headers += [(k.lower().encode(), v.encode()) for k, v in self.headers.items()]
             await send({"type": "http.response.start", "status": 200, "headers": headers})
             remaining = 0 if self.head_only else self.size
-            while remaining > 0:
+            while remaining > 0 and not gone.is_set():
                 chunk = await run_in_threadpool(os.read, self.fd, min(remaining, 1 << 16))
                 if not chunk:
                     break
                 remaining -= len(chunk)
                 await send({"type": "http.response.body", "body": chunk, "more_body": remaining > 0})
-            if remaining == 0 and self.size > 0 and not self.head_only:
-                return
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
+            if remaining > 0 or self.size == 0 or self.head_only:
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
         finally:
+            watcher.cancel()
             os.close(self.fd)
+
+
+def file_response(request: Request, opened: tuple[int, os.stat_result], media_type: str,
+                  headers: dict[str, str] | None = None) -> Response | FdResponse:
+    """200 from the open fd, with ETag and Last-Modified; 304 when the client's copy is current."""
+    fd, st = opened
+    etag = f'W/"{st.st_size:x}-{st.st_mtime_ns:x}"'
+    validators = {"ETag": etag, "Last-Modified": formatdate(st.st_mtime, usegmt=True)}
+    current = False
+    inm = request.headers.get("if-none-match")
+    if inm is not None:
+        current = inm.strip() == "*" or etag in [t.strip() for t in inm.split(",")]
+    else:
+        ims = request.headers.get("if-modified-since")
+        if ims:
+            try:
+                current = int(st.st_mtime) <= parsedate_to_datetime(ims).timestamp()
+            except (TypeError, ValueError):
+                current = False
+    if current:
+        os.close(fd)
+        return Response(status_code=304, headers={**validators, **(headers or {})})
+    return FdResponse(fd, st.st_size, media_type, request.method == "HEAD", {**validators, **(headers or {})})
 
 
 _HOST = re.compile(r"(?P<name>[a-z0-9.]+|\[[0-9a-f:]+\])(?::[0-9]{1,5})?")
@@ -156,13 +161,16 @@ class HostCheck:
 
 
 class PathGuard:
-    """404 for a request path with a control character, before any routing."""
+    """431 for oversized headers, 404 for a request path with a control character, before any routing."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
+            if sum(len(k) + len(v) + 4 for k, v in scope["headers"]) > MAX_HEADER_BYTES:
+                await PlainTextResponse("request headers too large\n", status_code=431)(scope, receive, send)
+                return
             raw = scope.get("raw_path") or b""
             text = scope["path"] + raw.decode("latin-1")
             if any(ord(c) < 0x20 or ord(c) == 0x7F for c in text):
@@ -216,8 +224,7 @@ def create_app(data_dir: Path, frontend_dir: Path, allowed_hosts: frozenset[str]
         opened = open_regular(data_root, rel)
         if opened is None:
             return _not_found()
-        return FdResponse(opened[0], opened[1].st_size, content_type(rel), request.method == "HEAD",
-                          {"Cache-Control": "no-cache"})
+        return file_response(request, opened, content_type(rel), {"Cache-Control": "no-cache"})
 
     async def api_route(request: Request) -> Response:
         return _not_found()
@@ -228,18 +235,16 @@ def create_app(data_dir: Path, frontend_dir: Path, allowed_hosts: frozenset[str]
         if "\0" in rel or "\\" in rel or any(p in ("..", ".") or p.startswith(".") for p in parts) \
                 or rel.endswith(".map"):
             return _not_found()  # dotfiles and source maps are never served
-        head = request.method == "HEAD"
         if rel and not rel.endswith("/"):
             opened = open_regular(front_root, rel)
             if opened is not None:
-                return FdResponse(opened[0], opened[1].st_size, content_type(rel), head)
+                return file_response(request, opened, content_type(rel), {"Cache-Control": "no-cache"})
             if "." in parts[-1]:
                 return _not_found()  # a missing asset is a 404, not the app page
         opened = open_regular(front_root, "index.html")
         if opened is None:
             return _not_found()
-        return FdResponse(opened[0], opened[1].st_size, "text/html; charset=utf-8", head,
-                          {"Cache-Control": "no-cache"})
+        return file_response(request, opened, "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
 
     routes = [
         Route("/data", api_route, methods=["GET", "HEAD"]),
@@ -311,16 +316,78 @@ def _on_sigterm(signum: int, frame: Any) -> None:
     raise _Terminated()
 
 
+# Limits against a local client that holds connections open or sends huge headers.
+KEEP_ALIVE_SECONDS = 5  # idle time allowed between requests on one connection
+REQUEST_TIMEOUT_SECONDS = 10  # from the first byte of a request to its complete header block
+MAX_HEADER_BYTES = 16384  # all request headers together; more is answered with 431
+MAX_CONNECTIONS = 128  # open connections; more get 503
+
+
+def request_protocol() -> type:
+    """uvicorn's h11 protocol plus a deadline for the request header block.
+
+    uvicorn times out an idle keep-alive connection, but not a connection that sent half a request,
+    so a local client could hold connections open forever."""
+    import h11
+    from uvicorn.protocols.http.h11_impl import H11Protocol
+
+    class Protocol(H11Protocol):
+        _deadline: float | None = None
+
+        def data_received(self, data: bytes) -> None:
+            super().data_received(data)
+            if self.transport.is_closing():
+                return
+            if self.conn.their_state is h11.IDLE:  # header block still incomplete
+                now = self.loop.time()
+                if self._deadline is None:
+                    self._deadline = now + REQUEST_TIMEOUT_SECONDS
+                self._unset_keepalive_if_required()
+                self.timeout_keep_alive_task = self.loop.call_later(
+                    max(self._deadline - now, 0), self._abort_slow_request)
+            else:
+                self._deadline = None
+
+        def _abort_slow_request(self) -> None:
+            if not self.transport.is_closing():
+                self.transport.close()
+
+    return Protocol
+
+
+def _bind_tcp_socket(host: str, port: int) -> socket.socket:
+    """Listening TCP socket, so a bind failure is reported with its cause before anything is announced."""
+    try:
+        family, kind, proto, _, addr = socket.getaddrinfo(
+            host, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE)[0]
+    except socket.gaierror as exc:
+        raise MentiError(f"cannot resolve host {host!r}: {exc}") from None
+    sock = socket.socket(family, kind, proto)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(addr)
+        sock.listen(128)
+    except OSError as exc:
+        sock.close()
+        if exc.errno == errno.EADDRINUSE:
+            raise MentiError(f"port {port} on {host} is already in use") from None
+        if exc.errno == errno.EACCES:
+            raise MentiError(f"permission denied binding port {port} on {host}") from None
+        raise MentiError(f"cannot bind {host}:{port}: {exc.strerror or exc}") from None
+    return sock
+
+
 def _run_uvicorn(app: ASGIApp, what: str, **kwargs: Any) -> None:
-    """uvicorn.run, with its exits mapped to MentiError (it calls sys.exit(1) or sys.exit(3))."""
+    """uvicorn.run with limits, and its exits mapped to MentiError (it calls sys.exit(1) or sys.exit(3))."""
     import uvicorn
 
     try:
-        uvicorn.run(app, log_level="warning", **kwargs)
+        uvicorn.run(app, log_level="warning", http=request_protocol(), server_header=False,
+                    timeout_keep_alive=KEEP_ALIVE_SECONDS, h11_max_incomplete_event_size=MAX_HEADER_BYTES,
+                    limit_concurrency=MAX_CONNECTIONS, **kwargs)
     except SystemExit as exc:
         if exc.code not in (0, None):
-            raise MentiError(f"server failed to start on {what} (uvicorn exit {exc.code}); "
-                             "is the port or socket already in use?") from None
+            raise MentiError(f"server failed on {what} (uvicorn exit {exc.code})") from None
     except OSError as exc:
         raise MentiError(f"server failed on {what}: {exc}") from None
 
@@ -358,8 +425,12 @@ def serve(data_dir: Path, frontend_dir: Path, host: str = DEFAULT_HOST, port: in
                 unlink_if_ours(uds, identity)
         else:
             shown = f"[{host}]" if ":" in host else host
+            tcp = _bind_tcp_socket(host, port)
             print(f"menti: serving on http://{shown}:{port}/", file=sys.stderr)
-            _run_uvicorn(app, f"{shown}:{port}", host=host, port=port)
+            try:
+                _run_uvicorn(app, f"{shown}:{port}", fd=tcp.fileno())
+            finally:
+                tcp.close()
     except _Terminated:
         pass  # SIGTERM is a normal way to stop
     finally:

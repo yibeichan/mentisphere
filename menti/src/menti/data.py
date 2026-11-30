@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,13 +29,52 @@ def resolve_data_dir(arg: str | None) -> Path:
     return root
 
 
-def _read_json(path: Path) -> Any:
+def open_regular(root: Path, rel: str, single_link: bool = True) -> tuple[int, os.stat_result] | None:
+    """Open `root/rel` and return (fd, fstat), or None.
+
+    No component may be a symlink (O_NOFOLLOW at every step, relative to the parent's fd), and the
+    file must be a regular file with a single hard link (unless `single_link` is False), so nothing outside the folder can be
+    reached by a link inside it. The caller serves from the returned fd, not by reopening the path.
+    """
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
     try:
-        return json.loads(path.read_text())
-    except FileNotFoundError:
-        raise MentiError(f"missing file: {path}") from None
-    except json.JSONDecodeError as exc:
-        raise MentiError(f"invalid JSON in {path}: {exc}") from None
+        dirfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
+            os.close(dirfd)
+            dirfd = nxt
+        # O_NONBLOCK: opening a FIFO must not hang the server.
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dirfd)
+    except OSError:
+        return None
+    finally:
+        os.close(dirfd)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or (single_link and st.st_nlink != 1):
+        os.close(fd)
+        return None
+    return fd, st
+
+
+def _read_json(root: Path, rel: str) -> Any:
+    """Parse `root/rel`, which must be a regular file reached without a symlink and without
+    blocking (a FIFO or a link is an error, not a hang or a redirect)."""
+    path = root / rel
+    opened = open_regular(root, rel, single_link=False)
+    if opened is None:
+        if not os.path.lexists(path):
+            raise MentiError(f"missing file: {path}")
+        raise MentiError(f"{path} is not a regular file (symbolic links, pipes and other special files are refused)")
+    with os.fdopen(opened[0], "rb") as fh:
+        try:
+            return json.loads(fh.read())
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise MentiError(f"invalid JSON in {path}: {exc}") from None
 
 
 @dataclass(frozen=True)
@@ -50,7 +90,7 @@ class Atlas:
 class Data:
     def __init__(self, root: Path):
         self.root = root
-        manifest = _read_json(root / "build-manifest.json")
+        manifest = _read_json(root, "build-manifest.json")
         if not isinstance(manifest, dict):
             raise MentiError("build-manifest.json is not a JSON object")
         if manifest.get("layout_version") != LAYOUT_VERSION:
@@ -64,7 +104,7 @@ class Data:
             raise MentiError(
                 f"data folder {root} is an unfinished build (complete is false); rebuild it"
             )
-        catalog = _read_json(root / "catalog.json")
+        catalog = _read_json(root, "catalog.json")
         if not isinstance(catalog, dict):
             raise MentiError("catalog.json is not a JSON object")
         if catalog.get("layout_version") != LAYOUT_VERSION:
@@ -78,7 +118,7 @@ class Data:
     def table(self, atlas: str) -> dict[int, dict[str, Any]]:
         """Label table by index. Duplicate indices are a data error."""
         path = self.root / "labels" / atlas / "table.json"
-        rows = _read_json(path)
+        rows = _read_json(self.root, f"labels/{atlas}/table.json")
         if not isinstance(rows, list):
             raise MentiError(f"{path} is not a JSON list")
         out: dict[int, dict[str, Any]] = {}

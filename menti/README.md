@@ -98,8 +98,17 @@ serves the HTTP contract of `docs/DATA.md`:
   `.nii.gz` application/gzip. Every response has `X-Content-Type-Options: nosniff`; no CORS headers are sent.
 - Only GET and HEAD are accepted.
 
+`catalog.json`, `build-manifest.json` and the label tables are read without following symbolic links and
+without blocking on a pipe (every `menti` command does this; a link or pipe in their place is an error).
 The server refuses to start when the data folder is missing, has an unsupported layout version, or its
 manifest says `complete: false`, and when the frontend folder has no `index.html`.
+
+Shared machines. There is no authentication, and a TCP port on `127.0.0.1` is reachable by every user
+of the same machine: another user can read the data folder through it, or bind the port first, in which
+case a link printed by `menti show` opens that user's page instead of yours (the bind fails for you, but
+nothing checks a listener that was there before). On a shared machine such as an HPC node use
+`--uds PATH`: the socket is created with mode 0600 and only your account can connect. `menti show --base-url`
+assumes the URL it prints is served by you.
 
 Security model. The server has no login. It binds `127.0.0.1` by default and refuses any other
 `--host` unless `--allow-remote` is given, which prints a warning. On a loopback bind it also answers
@@ -111,7 +120,12 @@ link (a hard link to a file outside the folder is refused), and the response is 
 for that check, so swapping the path afterwards changes nothing. The frontend folder gets the same
 treatment, and its dotfiles and `.map` files are never served. The `Host` header must be exactly
 `host[:port]` with one of the three loopback names. Range requests are not supported.
-`--port` must be 1 to 65535. A failure to start (port in use, bad socket path) exits 2 with the usual error
+Limits: at most 128 open connections (more get 503), request headers up to 16 KiB in total (431
+beyond that), an idle keep-alive connection is closed after 5 s, and a request whose header block is not
+complete 10 s after its first byte is dropped. Every file response carries `ETag`, `Last-Modified` and
+`Cache-Control: no-cache`, so a reload revalidates (304) instead of downloading again, and reading stops
+when the client disconnects. `--port` must be 1 to 65535. A port in use and a permission error are reported
+separately, and "serving on" is printed only after the bind succeeded. A failure to start (port in use, bad socket path) exits 2 with the usual error
 message. `--uds PATH` listens on a Unix socket created with mode 0600 instead of a TCP port, which fits
 `hpc-serve`-style tunnels; `--host` and `--port` are then ignored. A stale socket file is replaced, a live
 one or a non-socket file is refused, and the socket file is removed on exit, including on SIGTERM, only
