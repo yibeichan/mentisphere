@@ -104,3 +104,13 @@ uv run menti-pipeline build-demo <outdir>
 ```
 
 The output is deterministic: running the command twice gives byte-identical files on the same dependency versions (numpy and nibabel versions are recorded in `build-manifest.json`). The one value that changes is `created` in `build-manifest.json`. Pin it with `--created 2026-01-01T00:00:00Z` or the `MENTI_DEMO_CREATED` environment variable. Centroids and vertex and voxel counts in `catalog.json` are computed from the generated arrays. `build-demo` refuses a non-empty folder unless it already holds a demo build (`build-manifest.json` with `"demo": true`) and nothing else: any entry outside the set of paths it writes (a symbolic link counts as foreign) makes it refuse and list up to five of them. It never deletes files, so use a new folder when it refuses. It writes a provisional `build-manifest.json` with `"complete": false` first and the final one with `"complete": true` last, so an interrupted build is still recognised and can be rebuilt. `--created` and `MENTI_DEMO_CREATED` must be ISO 8601 timestamps with a timezone (for example `2026-01-01T00:00:00Z`); the manifest stores them in UTC as `YYYY-MM-DDTHH:MM:SSZ`. Naive times, date-only values and an empty value are errors. Write the output outside git; the data guard rejects `.glb`, `.bin` and `.nii.gz` files.
+
+## Serving a data folder
+
+`menti serve` (see `menti/README.md`) serves a built data folder to the app over HTTP:
+`GET /data/<path>` returns a file of the layout (`catalog.json`, `build-manifest.json`,
+`surfaces/`, `labels/`, `volumes/`, `subcortex/`), read-only and unchanged. Any regular file whose path matches
+a layout pattern is served, whether or not the build produced it; every other path in that
+folder is 404 and there are no listings. Other paths serve the built frontend. It listens on
+`127.0.0.1:8765` by default, or on a Unix socket with `--uds`, and refuses a non-loopback host without
+`--allow-remote`. The user's own result files are not served.
