@@ -13,7 +13,7 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 - A page that says how to build and serve a data folder when none is available.
 - FastAPI endpoints for the starter region metadata (not used by the viewer).
 - CI for frontend build/lint/typecheck and backend tests.
-- Browser smoke tests for the main learning flows.
+- Unit tests for data parsing, label validation, URL state and the dev data server; Playwright end-to-end tests on the synthetic demo dataset covering the surface, atlas switch, selection, URL state, data errors and the no-data page.
 
 ## Roadmap
 

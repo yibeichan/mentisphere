@@ -5,12 +5,13 @@ import { DataError, type BuildManifest, type Catalog, type CatalogAtlas } from '
 import { DataUnavailable, disposeScene, loadIndex, loadScene, type SurfaceScene } from './loadScene'
 
 /**
- * `unavailable`: nothing is served at /data/ (the placeholder scene is shown).
+ * `unavailable`: nothing is served at /data/ (the no-data page is shown); `network` is true when the
+ * requests failed instead of being answered with 404 or an HTML page.
  * `error`: a data folder is served but cannot be used (nothing is drawn, the message is shown).
  */
 export type IndexState =
   | { status: 'loading' }
-  | { status: 'unavailable'; reason: string }
+  | { status: 'unavailable'; reason: string; network: boolean }
   | { status: 'error'; message: string }
   | { status: 'ready'; manifest: BuildManifest; catalog: Catalog }
 
@@ -42,7 +43,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       set({ index: { status: 'ready', manifest, catalog } })
     } catch (error) {
       if (error instanceof DataUnavailable) {
-        set({ index: { status: 'unavailable', reason: error.message } })
+        set({ index: { status: 'unavailable', reason: error.message, network: error.network } })
       } else {
         const message = error instanceof DataError ? error.message : `unexpected error: ${error instanceof Error ? error.message : String(error)}`
         set({ index: { status: 'error', message } })

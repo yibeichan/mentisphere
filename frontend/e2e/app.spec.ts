@@ -24,6 +24,17 @@ test('without a data folder the page says so and shows how to build and serve on
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('a network failure on /data/ says the folder could not be reached, with the reason', async ({ page }) => {
+  await page.route(isDataUrl, (route) => route.abort('failed'))
+  await page.goto('/')
+
+  const panel = page.getByRole('status', { name: 'No data folder' })
+  await expect(panel).toContainText('The data folder could not be reached')
+  await expect(panel).toContainText('network error')
+  await expect(panel).not.toContainText('No data folder is being served')
+  await expect(panel).toContainText('menti serve --data <dir>')
+})
+
 test('a dev server answering /data/ with its HTML page counts as no data', async ({ page }) => {
   await page.route(isDataUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
   await page.goto('/')

@@ -18,15 +18,14 @@ The first usable version should prioritize learning flow and trustworthy data ov
 
 ## Current State
 
-The repository is an early scaffold.
+The repository is an early prototype.
 
-- Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber.
-- Backend: FastAPI with root and health endpoints.
-- 3D viewer: placeholder sphere only.
-- Search: input UI only; no results or API.
-- Info panel: local empty state; not connected to viewer clicks.
-- Data directories exist but are empty.
-- Build cannot currently be verified until dependencies are installed.
+- Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`, exercised with a synthetic demo dataset), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
+- Backend: FastAPI with health and starter-region endpoints; the viewer does not use the region endpoints.
+- Pipeline: license-gated source manifest, data guard and `build-demo`; real surfaces and atlases are not built yet.
+- CI: frontend typecheck, lint, unit, build and end-to-end tests; backend and pipeline tests; data guard.
+
+The milestones below were written for an earlier prototype that drew 12 placeholder regions; that prototype, including its quiz and view filters, has been removed. The Build order further down is the current plan.
 
 ## Product Principles
 
@@ -92,6 +91,8 @@ Atlas sources are listed in `pipeline/sources.yaml`. A source will be built only
 
 ### Milestone 1: Runnable Vertical Slice
 
+Status: done, then superseded. The placeholder meshes and sphere described here were removed in favor of real surfaces (see Build order).
+
 Goal: make the existing scaffold a working learning loop.
 
 Frontend tasks:
@@ -127,6 +128,8 @@ Acceptance criteria:
 - Backend health and region endpoints pass basic tests.
 
 ### Milestone 2: Learning UX
+
+Status: partly built on the placeholder prototype (view filters, camera presets, quiz), which has been removed. Region comparison, related regions and keyboard navigation were not built. Treat this list as a backlog for the surface viewer, not as current features.
 
 Goal: make the app useful for studying, not just viewing.
 

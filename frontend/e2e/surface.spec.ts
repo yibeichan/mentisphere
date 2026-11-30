@@ -306,3 +306,37 @@ test('a missing file is not retryable and a server error is', async ({ page }) =
   await expect(page.getByRole('alert')).toContainText('HTTP 500')
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 })
+
+test('a link with placeholder ids is not rewritten on load', async ({ page }) => {
+  const typed = '/?v=1&atlas=demo&ids=proxy:hippocampus,demo:R_8&view=lateral&hemi=right'
+  await page.goto(typed)
+  await expect(page.getByRole('status', { name: 'URL notice' })).toContainText('proxy:hippocampus')
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  await waitForSurface(page)
+  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+})
+
+test('a link with only placeholder ids loads with nothing selected and drops them at the next change', async ({ page }) => {
+  const typed = '/?v=1&atlas=demo&ids=proxy:hippocampus&view=lateral&hemi=right'
+  await page.goto(typed)
+  await expect(page.getByRole('status', { name: 'URL notice' })).toContainText('removed placeholder region')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('aside')).toContainText('Click a region on the surface')
+  await waitForSurface(page)
+  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+
+  await clickUpRight(page)
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBe('demo:R_8')
+})
+
+test('a newer-version link with placeholder ids is read-only: ignored ids are listed and the URL stays', async ({ page }) => {
+  const typed = '/?v=2&atlas=demo&ids=proxy:hippocampus,demo:R_8&hemi=right'
+  await page.goto(typed)
+  const notice = page.getByRole('status', { name: 'URL notice' })
+  await expect(notice).toContainText('newer URL version 2')
+  await expect(notice).toContainText('proxy:hippocampus')
+  await expect(page.getByRole('heading', { name: 'Demo parcel 8 (R)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Top' }).click()
+  await expect(page.getByRole('button', { name: 'Top' })).toHaveAttribute('aria-pressed', 'true')
+  expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
+})
