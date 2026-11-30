@@ -115,6 +115,10 @@ jobs:
         working-directory: menti
         run: uv run --locked pytest -v
 
+      - name: Test menti serve against the demo dataset
+        working-directory: menti
+        run: uv run --locked --with ../pipeline pytest tests/test_server.py -v
+
       - name: Check source manifest
         working-directory: pipeline
         run: uv run --locked menti-pipeline check-sources sources.yaml

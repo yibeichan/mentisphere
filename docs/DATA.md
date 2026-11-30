@@ -129,3 +129,13 @@ What the viewer does with the folder:
 When nothing is served at `/data/` (both `build-manifest.json` and `catalog.json` are missing, or the server answers with its HTML page), the viewer shows the 12 placeholder regions and a notice saying so. When a folder is served but cannot be used (one of the two files missing, invalid JSON, `complete: false`, a different `layout_version`, a catalog without a surface atlas), the viewer shows an error and draws nothing.
 
 `MENTI_DATA` may be absolute or relative; a relative path is taken from the repository root, not from the folder `npm` started in. The development server prints one line at startup (`menti-data: ...`) saying which folder it serves, or that `MENTI_DATA` is not set or is not a folder.
+
+## Serving a data folder
+
+`menti serve` (see `menti/README.md`) serves a built data folder to the app over HTTP:
+`GET /data/<path>` returns a file of the layout (`catalog.json`, `build-manifest.json`,
+`surfaces/`, `labels/`, `volumes/`, `subcortex/`), read-only and unchanged. Any regular file whose path matches
+a layout pattern is served, whether or not the build produced it; every other path in that
+folder is 404 and there are no listings. Other paths serve the built frontend. It listens on
+`127.0.0.1:8765` by default, or on a Unix socket with `--uds`, and refuses a non-loopback host without
+`--allow-remote`. The user's own result files are not served.
