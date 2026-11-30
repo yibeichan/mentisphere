@@ -15,7 +15,7 @@
      "schaefer400-7:LH_Vis_1",
      "hcpmmp:L_V1.a",
      "dkt:ctx-lh-insula",
-     "proxy:basal-ganglia"
+     "hcpmmp:R_V1.a"
     ],
     "surface": "veryinflated",
     "view": "medial",
@@ -23,7 +23,7 @@
     "overlay": "results/run-1/zmap.pscalar.nii",
     "opacity": 0.35
    },
-   "query": "v=1&atlas=schaefer400-7&ids=schaefer400-7:LH_Vis_1,hcpmmp:L_V1.a,dkt:ctx-lh-insula,proxy:basal-ganglia&surface=veryinflated&view=medial&hemi=left&overlay=results/run-1/zmap.pscalar.nii&opacity=0.35"
+   "query": "v=1&atlas=schaefer400-7&ids=schaefer400-7:LH_Vis_1,hcpmmp:L_V1.a,dkt:ctx-lh-insula,hcpmmp:R_V1.a&surface=veryinflated&view=medial&hemi=left&overlay=results/run-1/zmap.pscalar.nii&opacity=0.35"
   },
   {
    "name": "atlas only",
