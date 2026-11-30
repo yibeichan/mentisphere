@@ -1,0 +1,453 @@
+{
+ "schema": "docs/URL_STATE.md, v=1",
+ "comment": "Shared by menti/tests/test_viewurl.py and frontend/src/state/viewUrl.test.ts. 'encode' cases: the state (omitted fields take defaults) encodes to exactly 'query' and the query decodes back to the full state. 'reject' cases: the encoder must refuse the state.",
+ "encode": [
+  {
+   "name": "defaults only",
+   "state": {},
+   "query": "v=1"
+  },
+  {
+   "name": "full state",
+   "state": {
+    "atlas": "schaefer400-7",
+    "ids": [
+     "schaefer400-7:LH_Vis_1",
+     "hcpmmp:L_V1.a",
+     "dkt:ctx-lh-insula",
+     "proxy:basal-ganglia"
+    ],
+    "surface": "veryinflated",
+    "view": "medial",
+    "hemi": "left",
+    "overlay": "results/run-1/zmap.pscalar.nii",
+    "opacity": 0.35
+   },
+   "query": "v=1&atlas=schaefer400-7&ids=schaefer400-7:LH_Vis_1,hcpmmp:L_V1.a,dkt:ctx-lh-insula,proxy:basal-ganglia&surface=veryinflated&view=medial&hemi=left&overlay=results/run-1/zmap.pscalar.nii&opacity=0.35"
+  },
+  {
+   "name": "atlas only",
+   "state": {
+    "atlas": "demo"
+   },
+   "query": "v=1&atlas=demo"
+  },
+  {
+   "name": "single id",
+   "state": {
+    "ids": [
+     "demo:L_1"
+    ]
+   },
+   "query": "v=1&ids=demo:L_1"
+  },
+  {
+   "name": "ids are case sensitive and keep order",
+   "state": {
+    "ids": [
+     "b:Z",
+     "B:z",
+     "a:y"
+    ]
+   },
+   "query": "v=1&ids=b:Z,B:z,a:y"
+  },
+  {
+   "name": "default values are omitted",
+   "state": {
+    "surface": "inflated",
+    "view": "lateral",
+    "hemi": "both",
+    "opacity": 1
+   },
+   "query": "v=1"
+  },
+  {
+   "name": "surface midthickness",
+   "state": {
+    "surface": "midthickness"
+   },
+   "query": "v=1&surface=midthickness"
+  },
+  {
+   "name": "view inferior hemi right",
+   "state": {
+    "view": "inferior",
+    "hemi": "right"
+   },
+   "query": "v=1&view=inferior&hemi=right"
+  },
+  {
+   "name": "atlas and view",
+   "state": {
+    "atlas": "demo",
+    "view": "posterior"
+   },
+   "query": "v=1&atlas=demo&view=posterior"
+  },
+  {
+   "name": "overlay with a space",
+   "state": {
+    "overlay": "my results/z map.nii.gz"
+   },
+   "query": "v=1&overlay=my+results/z+map.nii.gz"
+  },
+  {
+   "name": "overlay with dots and underscores",
+   "state": {
+    "overlay": "a_b/c.d-e.f"
+   },
+   "query": "v=1&overlay=a_b/c.d-e.f"
+  },
+  {
+   "name": "opacity zero",
+   "state": {
+    "opacity": 0
+   },
+   "query": "v=1&opacity=0"
+  },
+  {
+   "name": "opacity 0.5",
+   "state": {
+    "opacity": 0.5
+   },
+   "query": "v=1&opacity=0.5"
+  },
+  {
+   "name": "opacity 0.6",
+   "state": {
+    "opacity": 0.6
+   },
+   "query": "v=1&opacity=0.6"
+  },
+  {
+   "name": "opacity 0.05 keeps the leading zero digit",
+   "state": {
+    "opacity": 0.05
+   },
+   "query": "v=1&opacity=0.05"
+  },
+  {
+   "name": "opacity tie rounds up 0.0625",
+   "state": {
+    "opacity": 0.0625
+   },
+   "query": "v=1&opacity=0.063"
+  },
+  {
+   "name": "opacity tie rounds up 0.1875",
+   "state": {
+    "opacity": 0.1875
+   },
+   "query": "v=1&opacity=0.188"
+  },
+  {
+   "name": "opacity tie rounds up 0.5625",
+   "state": {
+    "opacity": 0.5625
+   },
+   "query": "v=1&opacity=0.563"
+  },
+  {
+   "name": "opacity rounds to 3 decimals",
+   "state": {
+    "opacity": 0.12345
+   },
+   "query": "v=1&opacity=0.123"
+  },
+  {
+   "name": "opacity rounds to 1 and is omitted",
+   "state": {
+    "opacity": 0.9996
+   },
+   "query": "v=1"
+  },
+  {
+   "name": "opacity rounds to 0",
+   "state": {
+    "opacity": 0.0004
+   },
+   "query": "v=1&opacity=0"
+  }
+ ],
+ "reject": [
+  {
+   "name": "atlas with a space",
+   "state": {
+    "atlas": "a b"
+   }
+  },
+  {
+   "name": "atlas starting with a dash",
+   "state": {
+    "atlas": "-x"
+   }
+  },
+  {
+   "name": "empty atlas",
+   "state": {
+    "atlas": ""
+   }
+  },
+  {
+   "name": "atlas with a colon",
+   "state": {
+    "atlas": "a:b"
+   }
+  },
+  {
+   "name": "id without a colon",
+   "state": {
+    "ids": [
+     "abc"
+    ]
+   }
+  },
+  {
+   "name": "id with an empty label",
+   "state": {
+    "ids": [
+     "a:"
+    ]
+   }
+  },
+  {
+   "name": "id with an empty atlas",
+   "state": {
+    "ids": [
+     ":b"
+    ]
+   }
+  },
+  {
+   "name": "id with a space",
+   "state": {
+    "ids": [
+     "a:b c"
+    ]
+   }
+  },
+  {
+   "name": "id label with a comma",
+   "state": {
+    "ids": [
+     "a:b,c"
+    ]
+   }
+  },
+  {
+   "name": "id label starting with a dash",
+   "state": {
+    "ids": [
+     "a:-b"
+    ]
+   }
+  },
+  {
+   "name": "id label starting with a dot",
+   "state": {
+    "ids": [
+     "a:.b"
+    ]
+   }
+  },
+  {
+   "name": "id with a trailing newline",
+   "state": {
+    "ids": [
+     "a:b\n"
+    ]
+   }
+  },
+  {
+   "name": "id with two colons",
+   "state": {
+    "ids": [
+     "a:b:c"
+    ]
+   }
+  },
+  {
+   "name": "id with a non-ASCII letter",
+   "state": {
+    "ids": [
+     "a:\u00e9"
+    ]
+   }
+  },
+  {
+   "name": "unknown surface",
+   "state": {
+    "surface": "pial"
+   }
+  },
+  {
+   "name": "unknown view",
+   "state": {
+    "view": "up"
+   }
+  },
+  {
+   "name": "unknown hemisphere",
+   "state": {
+    "hemi": "x"
+   }
+  },
+  {
+   "name": "overlay absolute path",
+   "state": {
+    "overlay": "/etc/passwd"
+   }
+  },
+  {
+   "name": "overlay parent segment",
+   "state": {
+    "overlay": "../x"
+   }
+  },
+  {
+   "name": "overlay inner parent segment",
+   "state": {
+    "overlay": "a/../b"
+   }
+  },
+  {
+   "name": "overlay dot segment",
+   "state": {
+    "overlay": "a/./b"
+   }
+  },
+  {
+   "name": "overlay backslash",
+   "state": {
+    "overlay": "a\\b"
+   }
+  },
+  {
+   "name": "overlay drive letter",
+   "state": {
+    "overlay": "C:/x"
+   }
+  },
+  {
+   "name": "overlay URL scheme",
+   "state": {
+    "overlay": "https://example.org/x"
+   }
+  },
+  {
+   "name": "overlay tilde",
+   "state": {
+    "overlay": "~/x"
+   }
+  },
+  {
+   "name": "overlay percent escape",
+   "state": {
+    "overlay": "a%2e"
+   }
+  },
+  {
+   "name": "overlay empty segment",
+   "state": {
+    "overlay": "a//b"
+   }
+  },
+  {
+   "name": "overlay trailing slash",
+   "state": {
+    "overlay": "a/"
+   }
+  },
+  {
+   "name": "overlay empty",
+   "state": {
+    "overlay": ""
+   }
+  },
+  {
+   "name": "overlay Windows device",
+   "state": {
+    "overlay": "CON"
+   }
+  },
+  {
+   "name": "overlay Windows device with extension",
+   "state": {
+    "overlay": "d/nul.txt"
+   }
+  },
+  {
+   "name": "overlay lowercase device COM1",
+   "state": {
+    "overlay": "com1.csv"
+   }
+  },
+  {
+   "name": "overlay segment starting with a dash",
+   "state": {
+    "overlay": "-a"
+   }
+  },
+  {
+   "name": "overlay segment starting with a dot",
+   "state": {
+    "overlay": ".hidden"
+   }
+  },
+  {
+   "name": "overlay segment ending with a dot",
+   "state": {
+    "overlay": "a."
+   }
+  },
+  {
+   "name": "overlay segment ending with a space",
+   "state": {
+    "overlay": "a "
+   }
+  },
+  {
+   "name": "overlay segment starting with a space",
+   "state": {
+    "overlay": " a"
+   }
+  },
+  {
+   "name": "overlay NUL byte",
+   "state": {
+    "overlay": "a\u0000b"
+   }
+  },
+  {
+   "name": "overlay newline",
+   "state": {
+    "overlay": "a\nb"
+   }
+  },
+  {
+   "name": "overlay non-ASCII",
+   "state": {
+    "overlay": "caf\u00e9.nii"
+   }
+  },
+  {
+   "name": "overlay longer than 1024",
+   "state": {
+    "overlay": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "name": "opacity below 0",
+   "state": {
+    "opacity": -0.1
+   }
+  },
+  {
+   "name": "opacity above 1",
+   "state": {
+    "opacity": 1.5
+   }
+  }
+ ]
+}
