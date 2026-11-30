@@ -363,3 +363,38 @@ def test_dangling_symlink_outdir(tmp_path, capsys):
     assert main(["build-demo", str(link), "--created", CREATED]) == 1
     assert "symbolic link to a missing path" in capsys.readouterr().err
     assert not (tmp_path / "missing").exists()
+
+
+def test_expected_file_that_is_a_directory_refused(tmp_path, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    (out / "catalog.json").unlink()
+    (out / "catalog.json").mkdir()
+    before = snapshot(out)
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    err = capsys.readouterr().err
+    assert "catalog.json" in err and "did not write" in err
+    assert snapshot(out) == before
+    assert (out / "catalog.json").is_dir() and not any((out / "catalog.json").iterdir())
+
+
+def test_expected_directory_that_is_a_file_refused(tmp_path, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", CREATED]) == 0
+    import shutil
+    shutil.rmtree(out / "surfaces")
+    (out / "surfaces").write_bytes(b"not a folder")
+    before = snapshot(out)
+    assert main(["build-demo", str(out), "--created", CREATED]) == 1
+    err = capsys.readouterr().err
+    assert "surfaces" in err and "did not write" in err
+    assert snapshot(out) == before
+    assert (out / "surfaces").read_bytes() == b"not a folder"
+
+
+@pytest.mark.parametrize("bad", ["0001-01-01T00:00:00+05:00", "9999-12-31T23:59:59-05:00"])
+def test_out_of_range_created_exits_cleanly(tmp_path, bad, capsys):
+    out = tmp_path / "o"
+    assert main(["build-demo", str(out), "--created", bad]) == 1
+    assert "date range" in capsys.readouterr().err
+    assert not out.exists()

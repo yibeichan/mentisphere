@@ -235,11 +235,14 @@ def resolve_created(created: str | None) -> str:
         raise ValueError(f"{source} is not an ISO 8601 timestamp: {created!r}") from None
     if parsed.tzinfo is None:
         raise ValueError(f"{source} needs a timezone, for example 2026-01-01T00:00:00Z: {created!r}")
-    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (ValueError, OverflowError):
+        raise ValueError(f"{source} is outside the supported date range: {created!r}") from None
 
 
-def expected_paths() -> set[str]:
-    """Every file and folder (relative, POSIX) that build_demo writes."""
+def expected_files() -> list[str]:
+    """Every file (relative, POSIX) that build_demo writes."""
     files = ["build-manifest.json", "catalog.json", f"labels/{SURFACE_ATLAS}/table.json",
              f"labels/{VOLUME_ATLAS}/table.json", f"volumes/{VOLUME_ATLAS}/{SPACE}.nii.gz"]
     for hemi in HEMIS:
@@ -248,6 +251,12 @@ def expected_paths() -> set[str]:
             files += [f"surfaces/{TEMPLATE}/{hemi}.{surface}.glb",
                       f"surfaces/{TEMPLATE}/{hemi}.{surface}.coords.bin"]
     files += [f"subcortex/{VOLUME_ATLAS}/{label}.glb" for label, *_ in BLOBS]
+    return files
+
+
+def expected_paths() -> set[str]:
+    """Every file and folder (relative, POSIX) that build_demo writes."""
+    files = expected_files()
     paths = set(files)
     for f in files:
         parent = Path(f).parent
@@ -260,6 +269,7 @@ def expected_paths() -> set[str]:
 def _foreign_entries(outdir: Path) -> list[str]:
     """Entries under outdir outside the build-demo path set; symlinks count as foreign."""
     known = expected_paths()
+    files = set(expected_files())
     found: list[str] = []
     stack = [outdir]
     while stack:
@@ -267,8 +277,13 @@ def _foreign_entries(outdir: Path) -> list[str]:
             rel = Path(entry.path).relative_to(outdir).as_posix()
             if entry.is_symlink() or rel not in known:
                 found.append(rel)
+            elif rel in files:
+                if not entry.is_file(follow_symlinks=False):
+                    found.append(rel)
             elif entry.is_dir(follow_symlinks=False):
                 stack.append(Path(entry.path))
+            else:
+                found.append(rel)
     return sorted(found)
 
 
