@@ -8,6 +8,8 @@ export interface BrainState {
   ids: string[]
   surface: Surface
   view: ViewPreset
+  /** Goes up each time a view is chosen, so choosing the current one again returns the camera to it. */
+  viewRequest: number
   hemi: HemisphereChoice
   overlay: string | null
   opacity: number
@@ -48,9 +50,10 @@ const initialUrl = stateFromUrl(typeof window === 'undefined' ? '' : window.loca
 
 export const useBrainStore = create<BrainState>((set) => ({
   ...initialUrl,
+  viewRequest: 0,
   setAtlas: (atlas) => set({ atlas }),
   setSurface: (surface) => set({ surface }),
-  setView: (view) => set({ view }),
+  setView: (view) => set((state) => ({ view, viewRequest: state.viewRequest + 1 })),
   setHemi: (hemi) => set({ hemi }),
   selectAtlasRegion: (atlas, id) => set((state) => ({ ids: idsWithAtlasSelection(state.ids, atlas, id) })),
   applyUrl: (search) => set(stateFromUrl(search)),

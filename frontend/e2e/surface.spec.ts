@@ -340,3 +340,118 @@ test('a newer-version link with placeholder ids is read-only: ignored ids are li
   await expect(page.getByRole('button', { name: 'Top' })).toHaveAttribute('aria-pressed', 'true')
   expect(page.url()).toBe(`http://127.0.0.1:3000${typed}`)
 })
+
+/** Which canvas pixels are drawn on: the outline of the brain, whatever its colors are. */
+async function outline(page: Page): Promise<Uint8Array> {
+  const { width, height, data } = PNG.sync.read(await page.locator('canvas').screenshot())
+  const drawn = new Uint8Array(width * height)
+  for (let i = 0, p = 0; i < drawn.length; i += 1, p += 4) {
+    drawn[i] = Math.abs(data[p] - 0xee) + Math.abs(data[p + 1] - 0xf2) + Math.abs(data[p + 2] - 0xf7) > 40 ? 1 : 0
+  }
+  return drawn
+}
+
+function changed(a: Uint8Array, b: Uint8Array): number {
+  let count = 0
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) count += 1
+  return count
+}
+
+/** The outline once two looks in a row agree: orbiting eases out over several frames. */
+async function settledOutline(page: Page): Promise<Uint8Array> {
+  let last = await outline(page)
+  await expect
+    .poll(
+      async () => {
+        const next = await outline(page)
+        const moved = changed(last, next)
+        last = next
+        return moved
+      },
+      { intervals: [300], timeout: 20_000 },
+    )
+    .toBe(0)
+  return last
+}
+
+/** Drags from a point given relative to the center of the canvas. */
+async function drag(page: Page, fromX: number, fromY: number) {
+  test.slow() // software WebGL draws every step of the drag and the easing after it
+  const box = await canvasBox(page)
+  const x = box.x + box.width / 2 + fromX
+  const y = box.y + box.height / 2 + fromY
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 120, y + 36, { steps: 12 })
+  await page.mouse.up()
+}
+
+/** Opens the right hemisphere and orbits by dragging on the background left of it. */
+async function openAndOrbit(page: Page) {
+  await page.goto(RIGHT)
+  await waitForSurface(page)
+  const preset = await settledOutline(page)
+  const box = await canvasBox(page)
+  await drag(page, 12 - box.width / 2, 0)
+  const orbited = await settledOutline(page)
+  const moved = changed(preset, orbited)
+  expect(moved).toBeGreaterThan(5000)
+  return { preset, orbited, moved }
+}
+
+test('the camera stays where the user orbits it, also when a region is selected', async ({ page }) => {
+  const { orbited } = await openAndOrbit(page)
+  await page.waitForTimeout(1500)
+  expect(changed(orbited, await outline(page))).toBeLessThan(50)
+
+  await clickUpRight(page)
+  await expect(page.locator('aside code')).toHaveText(/^demo:R_/)
+  expect(changed(orbited, await settledOutline(page))).toBeLessThan(1000)
+})
+
+test('switching atlas keeps the orbited camera', async ({ page }) => {
+  const { orbited, moved } = await openAndOrbit(page)
+  const before = (await pixelUpRight(page)).join()
+  await page.getByRole('combobox', { name: 'Atlas' }).selectOption('demo2')
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
+  await waitForSurface(page)
+  await expect.poll(async () => (await pixelUpRight(page)).join()).not.toBe(before)
+  // Some pale pixels change with the colors, so compare with how far the orbit moved the outline.
+  expect(changed(orbited, await settledOutline(page))).toBeLessThan(moved / 4)
+})
+
+test('switching surface frames the new surface', async ({ page }) => {
+  await page.goto(RIGHT.replace('inflated', 'midthickness'))
+  await waitForSurface(page)
+  const framed = await settledOutline(page)
+
+  await openAndOrbit(page)
+  await page.getByRole('button', { name: 'Midthickness' }).click()
+  await expect.poll(async () => changed(framed, await outline(page))).toBeLessThan(1000)
+})
+
+test('the active view button returns to its view after orbiting', async ({ page }) => {
+  const { preset } = await openAndOrbit(page)
+  await page.getByRole('button', { name: 'Lateral' }).click()
+  await expect.poll(async () => changed(preset, await outline(page))).toBeLessThan(1000)
+})
+
+test('a view chosen while the brain is still turning is reached exactly', async ({ page }) => {
+  const { preset } = await openAndOrbit(page)
+  await drag(page, -60, 0)
+  await page.getByRole('button', { name: 'Lateral' }).click()
+  expect(changed(preset, await settledOutline(page))).toBeLessThan(1000)
+})
+
+test('dragging across the brain turns it without changing the selection', async ({ page }) => {
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await waitForSurface(page)
+  const preset = await settledOutline(page)
+  await drag(page, -60, 0)
+  expect(changed(preset, await settledOutline(page))).toBeGreaterThan(5000)
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  expect(new URL(page.url()).searchParams.get('ids')).toBe('demo:R_8')
+
+  await clickUpRight(page)
+  await expect(page.locator('aside code')).not.toHaveText('demo:R_8')
+})

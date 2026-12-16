@@ -7,6 +7,9 @@ import { visibleHemis } from './viewDirection'
 import type { HemiScene, SurfaceScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
 
+/** Pointer travel in pixels above which a press and release is a drag; the canvas uses the same limit for background clicks. */
+const CLICK_TRAVEL = 2
+
 interface HemiMeshProps {
   data: HemiScene
   selected: ReadonlySet<number>
@@ -22,7 +25,7 @@ function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
-    if (!event.face) return
+    if (event.delta > CLICK_TRAVEL || !event.face) return
     const positions = data.geometry.getAttribute('position')
     // The mesh has no transform, so the world hit point is in vertex coordinates.
     const vertex = nearestVertex(event.face.a, event.face.b, event.face.c, event.point, positions)

@@ -10,20 +10,39 @@ import { viewDirection } from './viewDirection'
 interface SurfaceCameraProps {
   bounds: Sphere[]
   view: ViewPreset
+  viewRequest: number
   hemi: HemisphereChoice
 }
 
 const FRAME_MARGIN = 1.15
 
-function SurfaceCamera({ bounds, view, hemi }: SurfaceCameraProps) {
+/** Ends the easing that follows a drag; otherwise it would go on turning a camera that was just placed. */
+function stopMotion(controls: OrbitControlsImpl) {
+  const damping = controls.enableDamping
+  controls.enableDamping = false
+  controls.update() // without damping, an update uses up all remaining motion
+  controls.enableDamping = damping
+}
+
+/**
+ * Frames the shown hemispheres when a view or hemisphere is chosen or the surface has other bounds.
+ * Otherwise the camera is the user's: an atlas switch on the same surface leaves it alone.
+ */
+function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const camera = useThree((state) => state.camera)
+  const framed = useRef('')
 
   useEffect(() => {
+    // Nothing is drawn while a surface loads.
+    if (bounds.length === 0) return
+    const framing = JSON.stringify([view, viewRequest, hemi, bounds.map(({ center, radius }) => [...center.toArray(), radius])])
+    if (framed.current === framing) return
+    framed.current = framing
+    const controls = controlsRef.current
+    if (controls) stopMotion(controls)
+
     const box = new Box3()
-    if (bounds.length === 0) {
-      box.set(new Vector3(-80, -80, -80), new Vector3(80, 80, 80))
-    }
     for (const sphere of bounds) {
       box.expandByPoint(sphere.center.clone().subScalar(sphere.radius))
       box.expandByPoint(sphere.center.clone().addScalar(sphere.radius))
@@ -36,14 +55,13 @@ function SurfaceCamera({ bounds, view, hemi }: SurfaceCameraProps) {
     camera.near = Math.max(0.1, distance / 100)
     camera.far = distance * 10
     camera.updateProjectionMatrix()
-    const controls = controlsRef.current
     if (controls) {
       controls.target.copy(frame.center)
       controls.update()
     } else {
       camera.lookAt(frame.center)
     }
-  }, [bounds, view, hemi, camera])
+  }, [bounds, view, viewRequest, hemi, camera])
 
   return <OrbitControls ref={controlsRef} enablePan enableZoom enableRotate />
 }
