@@ -16,8 +16,16 @@ interface SurfaceCameraProps {
 
 const FRAME_MARGIN = 1.15
 
+/** Ends the easing that follows a drag; otherwise it would go on turning a camera that was just placed. */
+function stopMotion(controls: OrbitControlsImpl) {
+  const damping = controls.enableDamping
+  controls.enableDamping = false
+  controls.update() // without damping, an update uses up all remaining motion
+  controls.enableDamping = damping
+}
+
 /**
- * Frames the shown hemispheres when a view or hemisphere is chosen or the surface has another shape.
+ * Frames the shown hemispheres when a view or hemisphere is chosen or the surface has other bounds.
  * Otherwise the camera is the user's: an atlas switch on the same surface leaves it alone.
  */
 function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) {
@@ -31,6 +39,8 @@ function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) 
     const framing = JSON.stringify([view, viewRequest, hemi, bounds.map(({ center, radius }) => [...center.toArray(), radius])])
     if (framed.current === framing) return
     framed.current = framing
+    const controls = controlsRef.current
+    if (controls) stopMotion(controls)
 
     const box = new Box3()
     for (const sphere of bounds) {
@@ -45,7 +55,6 @@ function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) 
     camera.near = Math.max(0.1, distance / 100)
     camera.far = distance * 10
     camera.updateProjectionMatrix()
-    const controls = controlsRef.current
     if (controls) {
       controls.target.copy(frame.center)
       controls.update()

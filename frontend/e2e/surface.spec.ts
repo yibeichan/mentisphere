@@ -436,6 +436,13 @@ test('the active view button returns to its view after orbiting', async ({ page 
   await expect.poll(async () => changed(preset, await outline(page))).toBeLessThan(1000)
 })
 
+test('a view chosen while the brain is still turning is reached exactly', async ({ page }) => {
+  const { preset } = await openAndOrbit(page)
+  await drag(page, -60, 0)
+  await page.getByRole('button', { name: 'Lateral' }).click()
+  expect(changed(preset, await settledOutline(page))).toBeLessThan(1000)
+})
+
 test('dragging across the brain turns it without changing the selection', async ({ page }) => {
   await page.goto(`${RIGHT}&ids=demo:R_8`)
   await waitForSurface(page)
