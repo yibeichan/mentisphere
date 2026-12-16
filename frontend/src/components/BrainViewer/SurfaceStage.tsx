@@ -14,6 +14,7 @@ function SurfaceStage() {
   const source = useSurfaceSource()
   const surface = useBrainStore((state) => state.surface)
   const view = useBrainStore((state) => state.view)
+  const viewRequest = useBrainStore((state) => state.viewRequest)
   const hemi = useBrainStore((state) => state.hemi)
   const sceneState = useDataStore((state) => state.scene)
   const scene =
@@ -32,7 +33,7 @@ function SurfaceStage() {
     <>
       <directionalLight ref={headlight} intensity={0.9} />
       {scene ? <SurfaceBrain scene={scene} /> : null}
-      <SurfaceCamera bounds={bounds} view={view} hemi={hemi} />
+      <SurfaceCamera bounds={bounds} view={view} viewRequest={viewRequest} hemi={hemi} />
     </>
   )
 }
