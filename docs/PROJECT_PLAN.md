@@ -21,7 +21,7 @@ The first usable version should prioritize learning flow and trustworthy data ov
 The repository is an early prototype.
 
 - Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`, exercised with a synthetic demo dataset), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
-- Backend: FastAPI with health and starter-region endpoints; the viewer does not use the region endpoints.
+- Backend: FastAPI with `/` and `/api/health` only.
 - Pipeline: license-gated source manifest, data guard and `build-demo`; real surfaces and atlases are not built yet.
 - CI: frontend typecheck, lint, unit, build and end-to-end tests; backend and pipeline tests; data guard.
 
@@ -125,7 +125,7 @@ Acceptance criteria:
 - Clicking a 3D object updates the info panel.
 - Hover and selected states are visually distinct.
 - Frontend typecheck/build passes.
-- Backend health and region endpoints pass basic tests.
+- Backend health and region endpoints pass basic tests (region endpoints removed later).
 
 ### Milestone 2: Learning UX
 
