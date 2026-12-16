@@ -11,7 +11,6 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 - Hemisphere and view controls (lateral, medial, top, bottom, front, back); atlas, selection, surface, hemisphere and view are in the URL, so a link reopens the same view ([docs/URL_STATE.md](docs/URL_STATE.md)).
 - A banner for synthetic demo data, and an error instead of wrong colors when the data is inconsistent.
 - A page that says how to build and serve a data folder when none is available.
-- FastAPI endpoints for the starter region metadata (not used by the viewer).
 - CI for frontend build/lint/typecheck and backend tests.
 - Unit tests for data parsing, label validation, URL state and the dev data server; Playwright end-to-end tests on the synthetic demo dataset covering the surface, atlas switch, selection, URL state, data errors and the no-data page.
 
@@ -50,7 +49,6 @@ Backend:
 
 Data/tooling:
 
-- Shared region metadata in [data/metadata/regions.json](data/metadata/regions.json)
 - Data pipeline in [pipeline/](pipeline/) with a license-gated source manifest (`pipeline/sources.yaml`)
 
 ## Repository Layout
@@ -58,7 +56,6 @@ Data/tooling:
 ```text
 mentisphere/
   backend/              FastAPI API and backend tests
-  data/metadata/        Shared starter region metadata
   docs/                 Planning, architecture and data notes
   frontend/             React/Vite frontend
   pipeline/             Source manifest and data pipeline
@@ -115,15 +112,13 @@ cd backend && ../.venv312/bin/python -m pytest
 Current endpoints:
 
 ```text
+GET /
 GET /api/health
-GET /api/regions
-GET /api/regions/{region_id}
-GET /api/search?q=memory
 ```
 
-## Data Notes
+The region list and search endpoints (`/api/regions`, `/api/search`) and their starter metadata were removed; the viewer reads atlas regions from the built data folder.
 
-The starter region metadata behind the `/api/regions` endpoints is a small educational set, not an atlas, and the viewer does not use it. Functional descriptions are deliberately conservative and should be treated as learning summaries, not medical advice.
+## Data Notes
 
 Atlas assets are not bundled. Each source has a license entry in `pipeline/sources.yaml`, and a source will be used only when its license is audited, local use is allowed and a checksum is recorded. Downloaded files and built meshes will live in `$MENTI_DATA`, outside git. See [docs/DATA.md](docs/DATA.md).
 

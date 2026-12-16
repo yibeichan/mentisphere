@@ -21,7 +21,7 @@ The first usable version should prioritize learning flow and trustworthy data ov
 The repository is an early prototype.
 
 - Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`, exercised with a synthetic demo dataset), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
-- Backend: FastAPI with health and starter-region endpoints; the viewer does not use the region endpoints.
+- Backend: FastAPI with `/` and `/api/health` only.
 - Pipeline: license-gated source manifest, data guard and `build-demo`; real surfaces and atlases are not built yet.
 - CI: frontend typecheck, lint, unit, build and end-to-end tests; backend and pipeline tests; data guard.
 
@@ -112,7 +112,7 @@ Frontend tasks:
 
 Backend tasks:
 
-- Add region endpoints backed by static JSON:
+- Add region endpoints backed by static JSON (removed later; the viewer reads regions from the built data folder):
   - `GET /api/regions`
   - `GET /api/regions/{id}`
   - `GET /api/search?q=...`
@@ -125,7 +125,7 @@ Acceptance criteria:
 - Clicking a 3D object updates the info panel.
 - Hover and selected states are visually distinct.
 - Frontend typecheck/build passes.
-- Backend health and region endpoints pass basic tests.
+- Backend health and region endpoints pass basic tests (region endpoints removed later).
 
 ### Milestone 2: Learning UX
 
@@ -201,13 +201,7 @@ frontend/src/
     brainStore.ts
 
 backend/
-  api/
-    routers/
-      regions.py
-      search.py
-      atlases.py
-    models/
-      region.py
+  main.py
 
 pipeline/
   sources.yaml
@@ -215,10 +209,6 @@ pipeline/
 
 scripts/
   check_no_data_files.py
-
-data/
-  metadata/
-    regions.json
 ```
 
 Atlas files, surfaces and built meshes are not in the repository; they live in `$MENTI_DATA` (see `docs/DATA.md`).
