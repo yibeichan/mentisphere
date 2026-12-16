@@ -3,7 +3,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import uvicorn
-from api.routers.regions import router as regions_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,8 +26,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.include_router(regions_router)
 
 @app.get("/")
 async def root():
