@@ -54,9 +54,7 @@ python -m pytest -v         # Run tests with verbose output
 ### Backend Structure
 - **FastAPI** with async support
 - **Main entry**: `backend/main.py`
-- API routers in `backend/api/routers/`
-- Data processing in `backend/data_processing/`
-- Models in `backend/api/models/`
+- Serves only `/` and `/api/health`; the region API was removed because the viewer reads regions from the built data folder
 
 ### Data Pipeline
 1. **Atlas Processing**: NIfTI → 3D meshes → glTF format
@@ -66,7 +64,7 @@ python -m pytest -v         # Run tests with verbose output
 ## Key Implementation Priorities
 
 ### Phase 1 (MVP, done and superseded)
-The first prototype drew 12 placeholder regions with a quiz and a Both/Surface/Deep filter; that prototype was removed once the viewer drew real surfaces from a data folder (the backend region API and `data/metadata/regions.json` remain).
+The first prototype drew 12 placeholder regions with a quiz and a Both/Surface/Deep filter; that prototype was removed once the viewer drew real surfaces from a data folder (the backend region API and `data/metadata/regions.json` were removed later).
 
 ### Phase 2
 1. License-gated source manifest and data guard
@@ -100,9 +98,6 @@ The first prototype drew 12 placeholder regions with a quiz and a Both/Surface/D
 
 ## API Endpoints (Planned)
 ```
-GET /api/regions           # List all brain regions
-GET /api/regions/{id}      # Get specific region details
-GET /api/search           # Search regions by text
 GET /api/models/{atlas}/manifest  # Get 3D model paths
 GET /api/atlases          # List available atlases
 ```

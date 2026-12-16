@@ -112,7 +112,7 @@ Frontend tasks:
 
 Backend tasks:
 
-- Add region endpoints backed by static JSON:
+- Add region endpoints backed by static JSON (removed later; the viewer reads regions from the built data folder):
   - `GET /api/regions`
   - `GET /api/regions/{id}`
   - `GET /api/search?q=...`
@@ -201,13 +201,7 @@ frontend/src/
     brainStore.ts
 
 backend/
-  api/
-    routers/
-      regions.py
-      search.py
-      atlases.py
-    models/
-      region.py
+  main.py
 
 pipeline/
   sources.yaml
@@ -215,10 +209,6 @@ pipeline/
 
 scripts/
   check_no_data_files.py
-
-data/
-  metadata/
-    regions.json
 ```
 
 Atlas files, surfaces and built meshes are not in the repository; they live in `$MENTI_DATA` (see `docs/DATA.md`).
