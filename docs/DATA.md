@@ -1,14 +1,10 @@
 # Data
 
-MentiSphere does not ship atlas files, surfaces or meshes. Licensed source files, built meshes and label arrays will live on your machine in `$MENTI_DATA`, outside git. Your own result files stay where they are.
+MentiSphere does not ship atlas files, surfaces or meshes. Licensed source files live in a sources folder and built meshes and label arrays in `$MENTI_DATA`, both on your machine outside git. Your own result files stay where they are.
 
 ## The data folder
 
-Set `MENTI_DATA` to a local folder that is not inside a git checkout. The pipeline stages that use it are not implemented yet; today only the manifest check below exists. The folder is planned to hold:
-
-- downloaded source files (surfaces, atlases, templates),
-- built meshes and label arrays produced by the pipeline,
-- caches.
+Set `MENTI_DATA` to a local folder that is not inside a git checkout. It holds the built meshes and label arrays produced by the pipeline: the synthetic demo dataset (`build-demo`) and the fsLR dataset (`build-fslr`). Source files are kept in a separate sources folder (below). The other sources in the manifest are not built yet.
 
 Your own result files (parcel tables, CIFTI, GIFTI) will be read from the local paths you give. They are never copied into the repository or into this folder.
 
@@ -29,7 +25,7 @@ Your own result files (parcel tables, CIFTI, GIFTI) will be read from the local 
 | `license.attribution` | Required acknowledgement text. |
 | `license.audited` | Date the terms were read and recorded. `null` means not audited. |
 | `citation.text`, `citation.doi` | How to cite the source. |
-| `acquisition` | How to obtain the file, `fetch` or `manual` (below). |
+| `acquisition` | How to obtain the file or file set, `fetch` or `manual` (below). |
 
 Check the manifest from `pipeline/`:
 
@@ -41,21 +37,71 @@ uv run menti-pipeline check-sources sources.yaml
 
 ## When a source is built
 
-The pipeline will build a source only when all three hold:
+The pipeline builds a source only when all three hold:
 
 1. the license is audited (`license.audited` is set),
 2. `license.local_use` is `true`,
-3. a `sha256` checksum is recorded in `acquisition`.
+3. a `sha256` checksum is recorded for the acquired file. For an acquisition with a `files` list (manual or fetch), every listed file needs its own checksum.
 
-Otherwise the build will stop with a message naming each missing condition. `copy_between_own_machines` and `redistribute` are not part of this rule.
+Otherwise the build stops with a message naming each missing condition. `copy_between_own_machines` and `redistribute` are not part of this rule.
 
 ## Fetch and manual sources
 
-A `fetch` source has a `url` and a `sha256`. The pipeline will download the file and verify the checksum. Download and verification are not implemented yet.
+A `fetch` source has a `url` and a `sha256`, or a `files` list in which each entry has `filename`, `url` and `sha256` (not both forms). `fetch-sources` downloads and verifies the files (below). A single `url` is stored under the last segment of its path.
 
-A `manual` source cannot be downloaded automatically, usually because the provider requires you to accept data use terms first. Its entry has an `instructions_url`, the expected `filename` and a `sha256`. Download the file from the instructions page, accept the terms, and keep it under exactly that filename (a relative path). The pipeline will verify the checksum before using it.
+A `manual` source cannot be downloaded automatically, usually because the provider requires you to accept data use terms first. A single-file entry has an `instructions_url`, `filename` and `sha256`. For a collection, use `files` and record each relative filename with its own `sha256`:
 
-An entry holds one file and one checksum. Sources that are several files or a folder (`fsaverage`, `dk`, `dkt`, `brodmann-fs-ba`, and `aseg-fsaverage`, which comes from the fsaverage folder) name one file for now. Do not record a checksum for them until the manifest supports a list of files, which comes with the first build stage; one checksum would leave the other files unverified. Where to place the file will be set when the download stage is implemented.
+```yaml
+acquisition:
+  mode: manual
+  instructions_url: https://example.org/download
+  files:
+    - filename: data/component-a.dat
+      sha256: null
+    - filename: data/component-b.dat
+      sha256: null
+```
+
+Download the files from the instructions page, accept any required terms, and keep them under exactly the listed relative paths. A source with any missing checksum remains unbuildable.
+
+Some FreeSurfer sources consist of several files or directories (`fsaverage`, `dk`, `dkt`, `brodmann-fs-ba`, and `aseg-fsaverage`). The manifest supports a `files` list so each file can be checked separately. List the complete set of files required by a build before recording their checksums; a checksum for only one file does not verify the rest. Files are expected at `<sources dir>/<key>/<relative path>`. These FreeSurfer sources have no checksums yet and are not built.
+
+## Sources folder and `fetch-sources`
+
+Source files live in a sources folder of your choice, outside git, as `<sources dir>/<source key>/<filename>`. The folder is read by the builders and never modified by them. `fetch-sources` fills it for the sources that can be downloaded:
+
+```bash
+cd pipeline
+uv run menti-pipeline fetch-sources --sources-dir <sources dir> [--manifest sources.yaml] [KEY...]
+```
+
+With no `KEY` it fetches every `fetch` source that passes the license and checksum gate and skips the others; a named key that is manual, unknown or not buildable is an error. Each file is downloaded over https only (a redirect to another scheme is refused) with a timeout and a size limit into a temporary file in the target folder, and renamed into place only after its sha256 matches. A file that is already there with the right checksum is kept; one with a different checksum is an error and is never overwritten.
+
+## Building the fsLR dataset
+
+`build-fslr` builds the fsLR 32k template with the HCP-MMP 1.0 and Schaefer 2018 atlases. It needs three sources, all of which must pass the gate above:
+
+| Source key | Files in `<sources dir>/<key>/` | How to get them |
+| --- | --- | --- |
+| `fslr-hcp-s1200` | `S1200.{L,R}.{midthickness,inflated,very_inflated}_MSMAll.32k_fs_LR.surf.gii` (six files) | Manual: accept the HCP data use terms on the BALSA reference page <https://balsa.wustl.edu/reference/show/pkXDZ> and download these files. |
+| `hcpmmp1` | the `Q1-Q6_RelatedValidation210.CorticalAreas_dil_Final_Final_Areas_Group_Colors.32k_fs_LR.dlabel.nii` file | Manual: BALSA study <https://balsa.wustl.edu/study/show/RVVG>. |
+| `schaefer2018` | `Schaefer2018_{100,400}Parcels_{7,17}Networks_order.dlabel.nii` (four files) | `fetch-sources`: pinned to a CBIG commit, not to `master`. |
+
+```bash
+cd pipeline
+uv run menti-pipeline fetch-sources --sources-dir <sources dir> schaefer2018
+uv run menti-pipeline build-fslr <outdir> --sources-dir <sources dir> [--manifest sources.yaml] [--created 2026-01-01T00:00:00Z]
+```
+
+The sha256 of every file is checked before the file is parsed, and the same bytes are parsed. A missing file is reported with its path and, for a manual source, the instructions page. `<outdir>` must not exist or must be empty; nothing is ever deleted. As with `build-demo`, `build-manifest.json` is written first with `"complete": false` and last with `"complete": true`, and with a pinned `--created` the output is byte-identical between runs. `build-manifest.json` records `"demo": false`, each source's version and file checksums, and the tool versions.
+
+The output has the template `fsLR-32k` with the surfaces `midthickness`, `inflated` and `veryinflated`, and the atlases `hcpmmp1` (180 parcels per hemisphere), `schaefer100-7`, `schaefer100-17` (50 per hemisphere) and `schaefer400-7`, `schaefer400-17` (200 per hemisphere). Label indices are the files' own (HCP-MMP numbers the right hemisphere 1-180 and the left 181-360). A region label is the file's label without the `_ROI` suffix (HCP-MMP) or the `7Networks_`/`17Networks_` prefix (Schaefer), for example `hcpmmp1:L_V1` and `schaefer100-7:LH_Vis_1`. The `name` is the label without its hemisphere prefix and with underscores replaced by spaces, followed by the hemisphere, for example `V1 (L)`; abbreviations are not expanded. Colors are the files' own. `labels.bin` holds one value per surface vertex (32492 per hemisphere), placed through the vertex indices of the file's brain models; vertices the file does not cover, such as the medial wall of HCP-MMP, are 0. A region's centroid is the mean midthickness coordinate of its vertices. License and citation text (with the DOI) in `catalog.json` come from the manifest.
+
+The build stops with an error, before it writes anything, when a source file fails these checks: vertex and triangle counts (32492 and 64980), identical triangles in the three surfaces of a hemisphere, finite coordinates, the hemisphere named in the GIFTI metadata, the sign of the mean x of each surface, the GIFTI geometric type matching the surface, a CIFTI file with exactly the left and right cortex surfaces of 32492 vertices, unique vertex indices in range, integer label values that all appear in the label table, label names whose hemisphere prefix agrees with the hemisphere of the vertices that carry them, the exact parcel count per hemisphere, no empty parcel, no repeated label or index, and region ids valid in a link.
+
+Catalog `space` is `MNI152NLin6Asym`: the HCP pipelines register the group average to the FSL MNI152 template, so a point in that space is looked up on the midthickness surface with no transform (`menti at ... --space MNI152NLin6Asym`). The surface files themselves carry no MNI space code. The dlabel files have a zero pixdim, which `nibabel.load` refuses, so the builder reads the NIfTI-2 header and the CIFTI extension itself.
+
+Not built yet: Desikan-Killiany and DKT (the manifest lists them on fsaverage, with no fsLR file), fsaverage surfaces, volume atlases and subcortical meshes, and every other source in the manifest.
 
 ## What the data guard rejects
 
@@ -82,7 +128,7 @@ A built data folder (`$MENTI_DATA`, or the demo folder below) has this layout, v
 
 ```
 <root>/
-  build-manifest.json   layout_version, demo flag, complete flag (demo builds), created (UTC ISO 8601), sources, tools
+  build-manifest.json   layout_version, demo flag, complete flag, created (UTC ISO 8601), sources, tools
   catalog.json          atlases and regions (id, name, hemisphere, space, centroid, counts)
   surfaces/<template>/<hemi>.<surface>.glb          hemi is L or R
   surfaces/<template>/<hemi>.<surface>.coords.bin   float32 little-endian, n_vertices x 3
@@ -92,7 +138,7 @@ A built data folder (`$MENTI_DATA`, or the demo folder below) has this layout, v
   subcortex/<atlas>/<label>.glb                     one mesh per label of a volume atlas
 ```
 
-Vertex order is the same in the GLB, the `coords.bin` and the `labels.bin` of one hemisphere and template. Label 0 means unlabeled and has no row in `table.json`. Region ids are `<atlas>:<label>`. Left hemisphere coordinates have negative x, right hemisphere positive x. A coordinate query is only answered in the atlas's own `space`.
+Vertex order is the same in the GLB, the `coords.bin` and the `labels.bin` of one hemisphere and template. Label 0 means unlabeled and has no row in `table.json`. Region ids are `<atlas>:<label>`. Left hemisphere coordinates have negative x, right hemisphere positive x. A coordinate query is only answered in the atlas's own `space`; the fsLR atlases use `MNI152NLin6Asym` (see above).
 
 ## Synthetic demo dataset
 

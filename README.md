@@ -2,7 +2,7 @@
 
 Interactive 3D viewer of real brain anatomy: cortical surfaces colored by atlas parcels, with links to exact views.
 
-MentiSphere is an early prototype. The React/Three.js frontend draws the brain from a built data folder (`$MENTI_DATA`, see [docs/DATA.md](docs/DATA.md)); it ships no atlas or surface files. A synthetic demo dataset can be generated for trying it out. Real fsLR and fsaverage surfaces and atlases are built from licensed sources by the pipeline as it is completed.
+MentiSphere is an early prototype. The React/Three.js frontend draws the brain from a built data folder (`$MENTI_DATA`, see [docs/DATA.md](docs/DATA.md)); it ships no atlas or surface files. A synthetic demo dataset can be generated for trying it out. The pipeline builds the real fsLR 32k surfaces with the HCP-MMP 1.0 and Schaefer 2018 atlases from licensed source files (`build-fslr`); fsaverage, the FreeSurfer atlases and the other sources are not built yet.
 
 ## What Works Today
 
@@ -18,7 +18,7 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 
 Planned, on top of the viewer:
 
-- Real fsLR 32k and fsaverage cortical surfaces, colored by an atlas: HCP-MMP 1.0, Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain, Brodmann and Schaefer 2018.
+- fsaverage cortical surfaces and more atlases: Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain and Brodmann. The fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built already.
 - Real subcortical meshes, including the Tian S4 subcortical atlas.
 - A command-line tool, `menti`, with `resolve`, `at`, `show`, `snap` and `serve`: it resolves region names and coordinates to atlas parcels and produces links and snapshots of exact views.
 - Overlays of your own result files, read from local paths.
@@ -82,7 +82,7 @@ cd pipeline && uv run --locked menti-pipeline build-demo <dir> && cd ..
 MENTI_DATA=<dir> npm run dev
 ```
 
-`menti serve --data <dir>` serves the same folder with the built frontend. A relative `MENTI_DATA` is taken from the repository root. Real atlas data is built into `MENTI_DATA` by the pipeline stages as they are implemented (see [docs/DATA.md](docs/DATA.md)).
+`menti serve --data <dir>` serves the same folder with the built frontend. A relative `MENTI_DATA` is taken from the repository root. The real fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built from the licensed source files with `menti-pipeline build-fslr` (see [docs/DATA.md](docs/DATA.md)); the other sources are not built yet.
 
 ## Development
 
@@ -119,7 +119,7 @@ The region list and search endpoints (`/api/regions`, `/api/search`) and their s
 
 ## Data Notes
 
-Atlas assets are not bundled. Each source has a license entry in `pipeline/sources.yaml`, and a source will be used only when its license is audited, local use is allowed and a checksum is recorded. Downloaded files and built meshes will live in `$MENTI_DATA`, outside git. See [docs/DATA.md](docs/DATA.md).
+Atlas assets are not bundled. Each source has a license entry in `pipeline/sources.yaml`, and a source is used only when its license is audited, local use is allowed and a checksum is recorded. Downloaded source files stay in a sources folder you choose and built meshes in `$MENTI_DATA`, both outside git. See [docs/DATA.md](docs/DATA.md).
 
 ## Status
 
