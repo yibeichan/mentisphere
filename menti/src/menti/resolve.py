@@ -4,7 +4,9 @@
 Tiers, in order: exact, alias, fuzzy. A region appears once, under its best
 tier. Every match in every tier is returned; the caller picks, never this code.
 
-exact   casefolded equality with a region's id, label or name
+exact   casefolded equality with a region's id, label or name, or with the
+        label or name without its hemisphere part ("V1" for label "L_V1" or
+        name "V1 (L)"), which matches the area in both hemispheres
 alias   casefolded equality with an alias term (citation attached)
 fuzzy   term appears as a whole token inside the label or name (score 0.95), or
         difflib ratio >= FUZZY_THRESHOLD. A fuzzy match is dropped when its digit
@@ -39,6 +41,26 @@ def _fuzzy(term: str, text: str) -> float | None:
         return None
     ratio = SequenceMatcher(None, term, text).ratio()
     return round(ratio, 4) if ratio >= FUZZY_THRESHOLD else None
+
+
+HEMI_PREFIXES = {"L": ("L_", "LH_"), "R": ("R_", "RH_")}
+
+
+def _bare_forms(region: dict[str, Any]) -> list[str]:
+    """Label and name without the region's own hemisphere prefix or suffix, when present."""
+    hemi = region.get("hemisphere")
+    if hemi not in HEMI_PREFIXES:
+        return []
+    out = []
+    label, name = str(region["label"]), str(region["name"])
+    for prefix in HEMI_PREFIXES[hemi]:
+        if label.startswith(prefix) and len(label) > len(prefix):
+            out.append(label[len(prefix):])
+            break
+    suffix = f" ({hemi})"
+    if name.endswith(suffix) and len(name) > len(suffix):
+        out.append(name[:-len(suffix)])
+    return out
 
 
 def _candidate(region: dict[str, Any], match_type: str, matched: str, score: float,
@@ -77,9 +99,9 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
             found[cand["id"]] = cand
 
     for r in regions:
-        for field in ("id", "label", "name"):
-            if normalize(str(r[field])) == q:
-                offer(_candidate(r, "exact", str(r[field]), 1.0))
+        for text in [str(r[f]) for f in ("id", "label", "name")] + _bare_forms(r):
+            if normalize(text) == q:
+                offer(_candidate(r, "exact", text, 1.0))
                 break
 
     for alias in aliases:

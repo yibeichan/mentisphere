@@ -100,3 +100,28 @@ def test_cli_json_schema_and_exit_codes(demo, aliases, capsys):
 def test_cli_text_output(demo, capsys):
     assert main(["resolve", "L_1", "--data", str(demo), "--text"]) == 0
     assert capsys.readouterr().out.startswith("demo:L_1\tDemo parcel 1\tdemo\texact")
+
+
+def test_bare_area_name_matches_both_hemispheres(demo, aliases):
+    add_regions(demo, [region("demo", "L_V1", "V1 (L)", "L"), region("demo", "R_V1", "V1 (R)", "R"),
+                       region("demo", "L_V1v", "V1v (L)", "L")])
+    cands = run(demo, aliases, "v1")
+    assert [(c["id"], c["match_type"], c["matched_text"]) for c in cands if c["match_type"] == "exact"] == [
+        ("demo:L_V1", "exact", "V1"), ("demo:R_V1", "exact", "V1")]
+    assert "demo:L_V1v" not in {c["id"] for c in cands if c["match_type"] == "exact"}
+    assert [c["id"] for c in run(demo, aliases, "L_V1") if c["match_type"] == "exact"] == ["demo:L_V1"]
+    assert [c["id"] for c in run(demo, aliases, "V1 (R)") if c["match_type"] == "exact"] == ["demo:R_V1"]
+
+
+def test_bare_schaefer_label_and_name(demo, aliases):
+    add_regions(demo, [region("demo", "LH_Vis_Cent_1", "Vis Cent 1 (L)", "L"),
+                       region("demo", "RH_Vis_Cent_1", "Vis Cent 1 (R)", "R")])
+    for term in ("Vis_Cent_1", "vis cent 1"):
+        exact = {c["id"] for c in run(demo, aliases, term) if c["match_type"] == "exact"}
+        assert exact == {"demo:LH_Vis_Cent_1", "demo:RH_Vis_Cent_1"}
+
+
+def test_bare_form_needs_the_regions_own_hemisphere(demo, aliases):
+    add_regions(demo, [region("demo", "L_Odd", "Odd (L)", "R"), region("demo", "R_Lone", "Lone region", None)])
+    assert not [c for c in run(demo, aliases, "odd") if c["match_type"] == "exact"]
+    assert not [c for c in run(demo, aliases, "lone") if c["match_type"] == "exact"]
