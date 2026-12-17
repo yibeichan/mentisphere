@@ -12,6 +12,10 @@ import {
   NEUTRAL_COLOR,
   nearestVertex,
   paintLabels,
+  liftToFloor,
+  linearToOklab,
+  LIGHTNESS_FLOOR,
+  LIGHTNESS_BASE,
   parseCatalog,
   parseLabels,
   parseManifest,
@@ -76,6 +80,67 @@ describe('parseLabels', () => {
   })
 })
 
+describe('lightness floor', () => {
+  const oklch = (rgb: [number, number, number]) => {
+    const [L, a, b] = linearToOklab(rgb)
+    return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) }
+  }
+
+  const mapped = (L: number) => LIGHTNESS_BASE + (L * (LIGHTNESS_FLOOR - LIGHTNESS_BASE)) / LIGHTNESS_FLOOR
+
+  it('maps a dark color by the compression formula and keeps its hue', () => {
+    const dark = linear('#1a0a3a')
+    const before = oklch(dark)
+    expect(before.L).toBeLessThan(0.25)
+    const lifted = liftToFloor(dark)
+    const after = oklch(lifted)
+    expect(after.L).toBeCloseTo(mapped(before.L), 4)
+    expect(after.L).toBeGreaterThan(before.L)
+    expect(after.L).toBeLessThan(LIGHTNESS_FLOOR)
+    expect(after.h).toBeCloseTo(before.h, 3)
+    expect(after.C).toBeGreaterThan(0)
+    for (const v of lifted) {
+      expect(v).toBeGreaterThanOrEqual(0)
+      expect(v).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('keeps the lightness order of two dark colors and does not make them equal', () => {
+    const darker = liftToFloor(linear('#0a0a14'))
+    const lighter = liftToFloor(linear('#33283f'))
+    expect(oklch(darker).L).toBeLessThan(oklch(lighter).L)
+    expect(oklch(lighter).L - oklch(darker).L).toBeGreaterThan(0.02)
+  })
+
+  it('returns a color at or above the floor unchanged', () => {
+    const light = linear('#e6194b')
+    expect(oklch(light).L).toBeGreaterThan(LIGHTNESS_FLOOR)
+    expect(liftToFloor(light)).toBe(light)
+  })
+
+  it('maps black to a neutral gray at the base lightness', () => {
+    const [r, g, b] = liftToFloor([0, 0, 0])
+    expect(r).toBeCloseTo(g, 5)
+    expect(g).toBeCloseTo(b, 5)
+    expect(oklch([r, g, b]).L).toBeCloseTo(LIGHTNESS_BASE, 4)
+  })
+
+  it('paints a dark table color lifted, a light one as is, and label 0 neutral', () => {
+    const dark = parseTable(
+      [
+        { index: 1, label: 'D', id: 'x:D', name: 'D', hemisphere: null, color: '#1a0a3a' },
+        { index: 2, label: 'B', id: 'x:B', name: 'B', hemisphere: null, color: '#f0e68c' },
+      ],
+      'x',
+    )
+    const colors = paintLabels(Int32Array.from([0, 1, 2]), dark)
+    expect(rgbAt(colors, 0)).toEqual(linear(NEUTRAL_COLOR).map((v) => Math.fround(v)))
+    expect(rgbAt(colors, 1)).toEqual(liftToFloor(linear('#1a0a3a')).map((v) => Math.fround(v)))
+    expect(oklch(rgbAt(colors, 1) as [number, number, number]).L).toBeGreaterThan(oklch(linear('#1a0a3a')).L)
+    expect(rgbAt(colors, 2)).toEqual(linear('#f0e68c').map((v) => Math.fround(v)))
+  })
+})
+
 describe('paintLabels', () => {
   it('colors each vertex by its own label and unlabeled vertices neutral gray', () => {
     const labels = Int32Array.from([0, 1, 2, 1, 10])
@@ -91,7 +156,7 @@ describe('paintLabels', () => {
   it('maps a label by its table index, not by its position in the table', () => {
     // Index 9 is the third row of the table: a position-based lookup would color it with row 9 (missing).
     const colors = paintLabels(Int32Array.from([9]), table)
-    expect(rgbAt(colors, 0)).toEqual(linear('#4363d8').map((v) => Math.fround(v)))
+    expect(rgbAt(colors, 0)).toEqual(liftToFloor(linear('#4363d8')).map((v) => Math.fround(v)))
   })
 
   it('refuses an output array of the wrong size', () => {
