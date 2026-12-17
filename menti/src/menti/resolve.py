@@ -111,11 +111,19 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
     for alias in aliases:
         if normalize(alias.term) != q:
             continue
+        missing: dict[str, list[str]] = {}
         for rid in alias.ids:
             if rid in by_id:
                 offer(_candidate(by_id[rid], "alias", alias.term, 1.0, alias.citation))
             elif atlas is None or rid.split(":", 1)[0] == atlas:
-                warnings.append(f"alias {alias.term!r} names {rid}, which is not in this data folder")
+                missing.setdefault(rid.split(":", 1)[0], []).append(rid)
+        for key, rids in missing.items():
+            if key not in data.atlases:
+                warnings.append(f"alias {alias.term!r} names {len(rids)} region(s) of atlas {key!r}, "
+                                "which is not in this data folder")
+            else:
+                warnings.append(f"alias {alias.term!r} names {', '.join(rids)}, "
+                                "which this data folder does not have")
 
     for r in regions:
         best = None

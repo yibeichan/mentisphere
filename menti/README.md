@@ -32,8 +32,11 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   different parcels (use `--atlas`). `matched_text` is the form that matched (`V1`).
   A region matched exactly that an alias also names keeps that alias's `alias_citation`.
 - alias: equality with a term in an alias table (`--aliases FILE`, default
-  `src/menti/aliases.yaml`, shipped empty). Every entry needs a citation; the loader rejects one without,
-  and rejects a term that repeats an earlier entry's term (casefolded).
+  `src/menti/aliases.yaml`). Every entry needs a citation; the loader rejects one without,
+  and rejects a term that repeats an earlier entry's term (casefolded). The shipped
+  table maps common terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
+  HCP-MMP areas in both hemispheres, each cited to the page of Glasser et al. (2016), Supplementary
+  Neuroanatomical Results, that ties the term to those areas.
 - fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 

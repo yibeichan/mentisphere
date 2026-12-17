@@ -68,10 +68,6 @@ def test_alias_without_citation_rejected(tmp_path):
         load_aliases(p)
 
 
-def test_shipped_alias_table_is_empty():
-    assert load_aliases() == []
-
-
 def test_atlas_filter(demo, aliases):
     add_regions(demo, [region("demo-sub", "L_1", "Demo block L1")])
     assert [c["id"] for c in run(demo, aliases, "L_1", "demo")] == ["demo:L_1"]
@@ -85,6 +81,13 @@ def test_alias_to_missing_region_warns(demo, tmp_path):
     p.write_text('aliases:\n  - term: ghost\n    ids: ["demo:L_99"]\n    citation: "c"\n')
     cands, warns = resolve(Data(demo), "ghost", load_aliases(p))
     assert cands == [] and "demo:L_99" in warns[0]
+
+
+def test_alias_to_missing_atlas_warns_once(demo, tmp_path):
+    p = tmp_path / "a.yaml"
+    p.write_text('aliases:\n  - term: ghost\n    ids: ["nope:L_1", "nope:R_1", "nope:L_2"]\n    citation: "c"\n')
+    cands, warns = resolve(Data(demo), "ghost", load_aliases(p))
+    assert cands == [] and warns == ["alias 'ghost' names 3 region(s) of atlas 'nope', which is not in this data folder"]
 
 
 def test_cli_json_schema_and_exit_codes(demo, aliases, capsys):

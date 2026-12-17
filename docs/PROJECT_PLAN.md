@@ -22,7 +22,7 @@ The repository is an early prototype.
 
 - Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
 - Pipeline: license-gated source manifest and data guard; `fetch-sources` downloads the sources that allow it; `build-fslr` builds the fsLR 32k surfaces (midthickness, inflated, very inflated) with HCP-MMP 1.0 and Schaefer 2018 (100 and 400 parcels, 7 and 17 networks) label arrays; `build-demo` builds a small synthetic dataset for clones without the source files.
-- `menti` CLI: `resolve` (region names to catalog IDs), `at` (coordinates to parcels), `show` (a viewer link) and `serve` (a local viewer over a data folder). The alias table ships empty.
+- `menti` CLI: `resolve` (region names to catalog IDs), `at` (coordinates to parcels), `show` (a viewer link) and `serve` (a local viewer over a data folder). The alias table holds a first batch of HCP-MMP terms, each cited to the atlas paper.
 - Backend: FastAPI with `/` and `/api/health` only.
 - CI: frontend typecheck, lint, unit, build and end-to-end tests; backend, pipeline and `menti` tests, including `menti serve` against the demo dataset; data guard and source manifest check.
 
@@ -166,12 +166,12 @@ Acceptance criteria:
 
 ### Build order
 
-Milestones 3 to 6 are replaced by this order of work. Steps 1 to 3 are done; step 4 is done except for the aliases.
+Milestones 3 to 6 are replaced by this order of work. Steps 1 to 3 are done; step 4 is done except for further alias batches.
 
 1. Done: license-gated source manifest, data guard and docs.
 2. Done: pipeline for fsLR surfaces plus Schaefer 2018 and HCP-MMP 1.0 label arrays (built by `build-fslr`; the HCP files need a manual download under the HCP data use terms). DKT label arrays are not built yet: the manifest lists DKT on fsaverage only.
 3. Done: frontend with a synthetic demo dataset for clones without data, the real surface, an atlas switch and view state in the URL. The 12 proxy regions are removed.
-4. `menti resolve / at / show / serve` and a region catalog with stable IDs such as `hcpmmp1:L_46` are done. Still to do: a first batch of cited aliases (dlPFC, TPJ, and others). Each alias has a citation. Ambiguous terms map to several candidates.
+4. `menti resolve / at / show / serve` and a region catalog with stable IDs such as `hcpmmp1:L_46` are done. A first batch of cited aliases maps common terms (dlPFC, Broca's area, MT+ and others) to HCP-MMP areas. Still to do: more batches, including Schaefer parcels and terms such as TPJ that the first source does not tie to specific areas. Each alias has a citation. Ambiguous terms map to several candidates.
 5. Subcortex: Tian S4, Harvard-Oxford subcortical and FreeSurfer aseg meshes.
 6. `menti snap`: a headless PNG render of a view.
 7. Overlays of local result files (parcel tables, CIFTI, GIFTI), read only from allowlisted local roots.
@@ -219,7 +219,7 @@ menti/
     lookup.py    # menti at
     viewurl.py   # menti show
     server.py    # menti serve
-    aliases.yaml # cited aliases (empty)
+    aliases.yaml # cited aliases
 
 scripts/
   check_no_data_files.py
