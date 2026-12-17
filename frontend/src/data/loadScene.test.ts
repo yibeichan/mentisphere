@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadScene, loadIndex, DataUnavailable, fetchJson } from './loadScene'
+import { loadScene, loadIndex, DataUnavailable, fetchJson, surfaceAvailable, resetSurfaceProbes } from './loadScene'
 import { DataError, type Catalog, type CatalogAtlas } from './surfaceData'
 
 /** A one-quad surface (4 vertices, 2 triangles) as binary glTF, vertex i at x = x0 + i. */
@@ -262,5 +262,53 @@ describe('fetchJson', () => {
     await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataUnavailable)
     serve({})
     await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataUnavailable)
+  })
+})
+
+describe('surfaceAvailable', () => {
+  afterEach(() => resetSurfaceProbes())
+
+  /** Answers HEAD requests for the listed paths with 200 and every other path with the given status and type. */
+  function serveHead(present: string[], fallback: { status: number; type: string } = { status: 404, type: 'text/plain' }) {
+    const calls: Array<{ url: string; method: string | undefined }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), method: init?.method })
+        if (present.includes(String(url))) return new Response(null, { status: 200, headers: { 'Content-Type': 'model/gltf-binary' } })
+        return new Response(null, { status: fallback.status, headers: { 'Content-Type': fallback.type } })
+      }),
+    )
+    return calls
+  }
+
+  const both = ['/data/surfaces/demo-surf/L.veryinflated.glb', '/data/surfaces/demo-surf/R.veryinflated.glb']
+
+  it('is true when both hemispheres of the surface are served, asking with HEAD', async () => {
+    const calls = serveHead(both)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+    expect(calls.map((c) => c.method)).toEqual(['HEAD', 'HEAD'])
+  })
+
+  it('is false when one hemisphere is missing', async () => {
+    serveHead([both[0]])
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+  })
+
+  it('is false when the server answers with an HTML page', async () => {
+    serveHead([], { status: 200, type: 'text/html; charset=utf-8' })
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+  })
+
+  it('keeps an answer per template and surface, and asks again after a network failure', async () => {
+    const calls = serveHead(both)
+    await surfaceAvailable('demo-surf', 'veryinflated')
+    await surfaceAvailable('demo-surf', 'veryinflated')
+    expect(calls).toHaveLength(2)
+    resetSurfaceProbes()
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    serveHead(both)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
   })
 })

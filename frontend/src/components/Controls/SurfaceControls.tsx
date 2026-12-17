@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { surfaceAtlases } from '@/data/surfaceData'
+import { useAvailableSurfaces } from '@/data/useAvailableSurfaces'
 import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
 import type { HemisphereChoice, Surface, ViewPreset } from '@/state/viewUrl'
@@ -22,6 +23,7 @@ const hemis: Array<{ id: HemisphereChoice; label: string; title: string }> = [
 const surfaces: Array<{ id: Surface; label: string }> = [
   { id: 'midthickness', label: 'Midthickness' },
   { id: 'inflated', label: 'Inflated' },
+  { id: 'veryinflated', label: 'Very inflated' },
 ]
 
 const group = 'rounded border border-slate-300 bg-white p-1 shadow-sm'
@@ -30,6 +32,7 @@ const button = (active: boolean, activeClass: string) =>
 
 function SurfaceControls() {
   const source = useSurfaceSource()
+  const available = useAvailableSurfaces(source?.atlas.template ?? '')
   const view = useBrainStore((state) => state.view)
   const hemi = useBrainStore((state) => state.hemi)
   const surface = useBrainStore((state) => state.surface)
@@ -59,7 +62,7 @@ function SurfaceControls() {
           </select>
         </label>
         <div className={group} role="group" aria-label="Surface">
-          {surfaces.map((item) => (
+          {surfaces.filter((item) => available.has(item.id)).map((item) => (
             <button
               key={item.id}
               type="button"

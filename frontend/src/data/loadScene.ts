@@ -193,3 +193,36 @@ export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: 
 export function disposeScene(scene: SurfaceScene): void {
   for (const hemi of HEMIS) scene.hemis[hemi].geometry.dispose()
 }
+
+const probes = new Map<string, Promise<boolean>>()
+
+/**
+ * Whether the data folder serves both hemispheres' meshes of a surface for a template. The catalog
+ * does not list surfaces, so this asks for the two files with HEAD requests (a dev server that
+ * answers an unknown path with its HTML page counts as not serving it). The answer is kept per
+ * template and surface; a failed request is not kept, so a later call asks again.
+ */
+export function surfaceAvailable(template: string, surface: Surface): Promise<boolean> {
+  const key = `${template}|${surface}`
+  const known = probes.get(key)
+  if (known) return known
+  const probe = Promise.all(
+    HEMIS.map(async (hemi) => {
+      const response = await fetch(`${DATA_ROOT}surfaces/${template}/${hemi}.${surface}.glb`, { method: 'HEAD', cache: 'no-cache' })
+      return response.ok && !(response.headers.get('content-type') ?? '').includes('text/html')
+    }),
+  ).then(
+    (found) => found.every(Boolean),
+    () => {
+      probes.delete(key)
+      return false
+    },
+  )
+  probes.set(key, probe)
+  return probe
+}
+
+/** Forgets the kept answers of surfaceAvailable (tests, or a data folder that changed). */
+export function resetSurfaceProbes(): void {
+  probes.clear()
+}
