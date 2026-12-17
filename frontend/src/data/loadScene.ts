@@ -9,6 +9,7 @@ import {
   crossCheckCatalog,
   DataError,
   HEMIS,
+  borderVertices,
   paintLabels,
   parseCatalog,
   parseLabels,
@@ -30,6 +31,8 @@ export interface HemiScene {
   baseColors: Float32Array
   colorAttribute: BufferAttribute
   bounds: Sphere
+  /** 1 for the vertices on a parcel border, computed once when the surface is built. */
+  border: Uint8Array
 }
 
 export interface SurfaceScene {
@@ -172,11 +175,12 @@ async function loadHemi(atlas: CatalogAtlas, surface: Surface, hemi: Hemi, table
     checkHemisphereSide(hemi, sum / Math.max(1, nVertices), glbPath)
   }
   const labels = parseLabels(labelBytes, nVertices, hemi, table)
-  const baseColors = paintLabels(labels, table)
+  const border = borderVertices(labels, (geometry.index as BufferAttribute).array)
+  const baseColors = paintLabels(labels, table, undefined, border)
   const colorAttribute = new BufferAttribute(new Float32Array(baseColors), 3)
   geometry.setAttribute('color', colorAttribute)
   geometry.computeBoundingSphere()
-  return { hemi, geometry, labels, baseColors, colorAttribute, bounds: geometry.boundingSphere as Sphere }
+  return { hemi, geometry, labels, baseColors, colorAttribute, bounds: geometry.boundingSphere as Sphere, border }
 }
 
 export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {

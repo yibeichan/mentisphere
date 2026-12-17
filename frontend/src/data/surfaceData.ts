@@ -219,17 +219,53 @@ function linearRgb(hex: string): [number, number, number] {
   return [color.r, color.g, color.b]
 }
 
-/** Per-vertex colors from labels: the table color of each vertex's label, neutral gray for 0. */
-export function paintLabels(labels: Int32Array, table: LabelTable, out: Float32Array = new Float32Array(labels.length * 3)): Float32Array {
+/** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
+export const BORDER_SHADE = 0.4
+
+/**
+ * Marks the vertices on a parcel border: 1 where a triangle containing the vertex has another vertex
+ * with a different label, else 0. An unlabeled vertex (0) is never marked, so the medial wall gets no
+ * band of its own, while the labeled side of a parcel-to-unlabeled edge is. `triangles` holds three
+ * vertex indices per triangle. Runs once per hemisphere when the surface is built.
+ */
+export function borderVertices(labels: Int32Array, triangles: ArrayLike<number>): Uint8Array {
+  const border = new Uint8Array(labels.length)
+  for (let t = 0; t + 2 < triangles.length; t += 3) {
+    const a = triangles[t]
+    const b = triangles[t + 1]
+    const c = triangles[t + 2]
+    const la = labels[a]
+    const lb = labels[b]
+    const lc = labels[c]
+    if (la === lb && lb === lc) continue
+    if (la !== 0 && (la !== lb || la !== lc)) border[a] = 1
+    if (lb !== 0 && (lb !== la || lb !== lc)) border[b] = 1
+    if (lc !== 0 && (lc !== la || lc !== lb)) border[c] = 1
+  }
+  return border
+}
+
+/**
+ * Per-vertex colors from labels: the table color of each vertex's label, neutral gray for 0.
+ * Vertices flagged in `border` (see borderVertices) are shaded darker.
+ */
+export function paintLabels(
+  labels: Int32Array,
+  table: LabelTable,
+  out: Float32Array = new Float32Array(labels.length * 3),
+  border?: Uint8Array,
+): Float32Array {
   if (out.length !== labels.length * 3) throw new DataError('color array does not match the vertex count')
+  if (border && border.length !== labels.length) throw new DataError('border array does not match the vertex count')
   const neutral = linearRgb(NEUTRAL_COLOR)
   const lut = new Map<number, [number, number, number]>()
   for (const row of table.rows) lut.set(row.index, linearRgb(row.color))
   for (let i = 0; i < labels.length; i++) {
     const rgb = lut.get(labels[i]) ?? neutral
-    out[i * 3] = rgb[0]
-    out[i * 3 + 1] = rgb[1]
-    out[i * 3 + 2] = rgb[2]
+    const shade = border && border[i] ? BORDER_SHADE : 1
+    out[i * 3] = rgb[0] * shade
+    out[i * 3 + 1] = rgb[1] * shade
+    out[i * 3 + 2] = rgb[2] * shade
   }
   return out
 }

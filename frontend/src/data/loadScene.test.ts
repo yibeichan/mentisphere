@@ -104,6 +104,9 @@ describe('loadScene', () => {
     expect(Array.from(left.labels)).toEqual([1, 2, 1, 0])
     expect(Array.from(right.labels)).toEqual([9, 9, 0, 9])
     expect(left.colorAttribute.count).toBe(4)
+    // Border vertices are computed from the triangles (0,1,2) and (2,1,3); an unlabeled vertex is never one.
+    expect(Array.from(left.border)).toEqual([1, 1, 1, 0])
+    expect(Array.from(right.border)).toEqual([1, 1, 0, 1])
   })
 
   it('refuses when the right labels file is the left one (wrong hemisphere)', async () => {

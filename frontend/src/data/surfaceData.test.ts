@@ -3,6 +3,8 @@ import { BufferAttribute, Color, InterleavedBuffer, InterleavedBufferAttribute }
 import { describe, expect, it } from 'vitest'
 import {
   applyHighlight,
+  BORDER_SHADE,
+  borderVertices,
   checkHemisphereSide,
   chooseAtlas,
   crossCheckCatalog,
@@ -224,5 +226,85 @@ describe('checkHemisphereSide', () => {
     expect(() => checkHemisphereSide('L', 30, 'f')).toThrow(/wrong side/)
     expect(() => checkHemisphereSide('R', -30, 'f')).toThrow(/wrong side/)
     expect(() => checkHemisphereSide('R', 0, 'f')).toThrow(/wrong side/)
+  })
+})
+
+describe('borderVertices', () => {
+  // A 2 x 3 grid of vertices, top row 0 1 2 and bottom row 3 4 5, cut into four triangles.
+  const grid = [0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5]
+  const marked = (border: Uint8Array) => Array.from(border.keys()).filter((i) => border[i] === 1)
+
+  it('marks every vertex of a triangle that has more than one label, and no other', () => {
+    // Parcel 1 on the left (vertices 0, 1, 3, 4), parcel 2 on the right (2, 5).
+    const border = borderVertices(Int32Array.from([1, 1, 2, 1, 1, 2]), grid)
+    expect(marked(border)).toEqual([1, 2, 4, 5])
+  })
+
+  it('marks nothing on a surface with one label', () => {
+    expect(marked(borderVertices(Int32Array.from([2, 2, 2, 2, 2, 2]), grid))).toEqual([])
+  })
+
+  it('marks the labeled side of an edge to unlabeled vertices, never the unlabeled side', () => {
+    const border = borderVertices(Int32Array.from([0, 0, 1, 0, 0, 1]), grid)
+    expect(marked(border)).toEqual([2, 5])
+  })
+
+  it('leaves the inside of an unlabeled region unmarked', () => {
+    expect(marked(borderVertices(Int32Array.from([0, 0, 0, 0, 0, 0]), grid))).toEqual([])
+  })
+
+  it('marks a vertex when only one of its triangles has another label', () => {
+    // Only vertex 2 differs. Its triangles (1, 4, 2) and (2, 4, 5) mark vertices 1, 4 and 5 too;
+    // vertices 0 and 3 share no triangle with vertex 2 and stay unmarked.
+    const border = borderVertices(Int32Array.from([1, 1, 2, 1, 1, 1]), grid)
+    expect(marked(border)).toEqual([1, 2, 4, 5])
+  })
+
+  it('ignores a trailing partial triangle and handles an empty index list', () => {
+    expect(marked(borderVertices(Int32Array.from([1, 2]), []))).toEqual([])
+    expect(marked(borderVertices(Int32Array.from([1, 2, 3]), [0, 1]))).toEqual([])
+  })
+
+  it('is fast on a full-size hemisphere (32,492 vertices, 64,980 triangles)', () => {
+    const n = 32492
+    const labels = new Int32Array(n)
+    for (let i = 0; i < n; i++) labels[i] = 1 + Math.floor(i / 160)
+    const triangles = new Uint32Array(64980 * 3)
+    for (let t = 0; t < 64980; t++) {
+      const a = t % (n - 2)
+      triangles.set([a, a + 1, a + 2], t * 3)
+    }
+    const start = performance.now()
+    const border = borderVertices(labels, triangles)
+    expect(performance.now() - start).toBeLessThan(200)
+    expect(border.length).toBe(n)
+    expect(border.some((v) => v === 1)).toBe(true)
+  })
+})
+
+describe('border shading', () => {
+  const labels = Int32Array.from([1, 1, 2, 0])
+  const border = Uint8Array.from([0, 1, 1, 0])
+
+  it('darkens only the flagged vertices, by BORDER_SHADE of their parcel color', () => {
+    const plain = paintLabels(labels, table)
+    const shaded = paintLabels(labels, table, undefined, border)
+    expect(rgbAt(shaded, 0)).toEqual(rgbAt(plain, 0))
+    expect(rgbAt(shaded, 3)).toEqual(rgbAt(plain, 3))
+    rgbAt(plain, 1).forEach((v, k) => expect(rgbAt(shaded, 1)[k]).toBeCloseTo(v * BORDER_SHADE, 6))
+    expect(rgbAt(shaded, 1)[0]).toBeLessThan(rgbAt(plain, 1)[0])
+  })
+
+  it('refuses a border array of the wrong size', () => {
+    expect(() => paintLabels(labels, table, undefined, new Uint8Array(3))).toThrow(DataError)
+  })
+
+  it('keeps a selected parcel\'s border vertices at their border color and fades unselected ones', () => {
+    const base = paintLabels(labels, table, undefined, border)
+    const out = new Float32Array(base.length)
+    applyHighlight(base, labels, new Set([1]), out)
+    expect(rgbAt(out, 1)).toEqual(rgbAt(base, 1))
+    expect(rgbAt(out, 2)).not.toEqual(rgbAt(base, 2))
+    expect(rgbAt(out, 1)).not.toEqual(rgbAt(out, 0))
   })
 })
