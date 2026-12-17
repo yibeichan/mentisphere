@@ -20,10 +20,11 @@ The first usable version should prioritize learning flow and trustworthy data ov
 
 The repository is an early prototype.
 
-- Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`, exercised with a synthetic demo dataset), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
+- Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
+- Pipeline: license-gated source manifest and data guard; `fetch-sources` downloads the sources that allow it; `build-fslr` builds the fsLR 32k surfaces (midthickness, inflated, very inflated) with HCP-MMP 1.0 and Schaefer 2018 (100 and 400 parcels, 7 and 17 networks) label arrays; `build-demo` builds a small synthetic dataset for clones without the source files.
+- `menti` CLI: `resolve` (region names to catalog IDs), `at` (coordinates to parcels), `show` (a viewer link) and `serve` (a local viewer over a data folder). The alias table ships empty.
 - Backend: FastAPI with `/` and `/api/health` only.
-- Pipeline: license-gated source manifest, data guard and `build-demo`; real surfaces and atlases are not built yet.
-- CI: frontend typecheck, lint, unit, build and end-to-end tests; backend and pipeline tests; data guard.
+- CI: frontend typecheck, lint, unit, build and end-to-end tests; backend, pipeline and `menti` tests, including `menti serve` against the demo dataset; data guard and source manifest check.
 
 The milestones below were written for an earlier prototype that drew 12 placeholder regions; that prototype, including its quiz and view filters, has been removed. The Build order further down is the current plan.
 
@@ -165,12 +166,12 @@ Acceptance criteria:
 
 ### Build order
 
-Milestones 3 to 6 are replaced by this order of work:
+Milestones 3 to 6 are replaced by this order of work. Steps 1 to 3 are done; step 4 is done except for the aliases.
 
-1. License-gated source manifest, data guard and docs.
-2. Pipeline: fsLR surfaces plus Schaefer 2018 and HCP-MMP 1.0 label arrays (built by `build-fslr`; the HCP files need a manual download under the HCP data use terms). DKT label arrays are not built yet: the manifest lists DKT on fsaverage only.
-3. Frontend: a synthetic demo dataset for clones without data, the real surface, an atlas switch and view state in the URL. The 12 proxy regions are removed.
-4. `menti resolve / at / show / serve`, a region catalog with stable IDs such as `hcpmmp1:L_46`, and a first batch of cited aliases (dlPFC, TPJ, and others). Each alias has a citation. Ambiguous terms map to several candidates.
+1. Done: license-gated source manifest, data guard and docs.
+2. Done: pipeline for fsLR surfaces plus Schaefer 2018 and HCP-MMP 1.0 label arrays (built by `build-fslr`; the HCP files need a manual download under the HCP data use terms). DKT label arrays are not built yet: the manifest lists DKT on fsaverage only.
+3. Done: frontend with a synthetic demo dataset for clones without data, the real surface, an atlas switch and view state in the URL. The 12 proxy regions are removed.
+4. `menti resolve / at / show / serve` and a region catalog with stable IDs such as `hcpmmp1:L_46` are done. Still to do: a first batch of cited aliases (dlPFC, TPJ, and others). Each alias has a citation. Ambiguous terms map to several candidates.
 5. Subcortex: Tian S4, Harvard-Oxford subcortical and FreeSurfer aseg meshes.
 6. `menti snap`: a headless PNG render of a view.
 7. Overlays of local result files (parcel tables, CIFTI, GIFTI), read only from allowlisted local roots.
@@ -206,15 +207,25 @@ backend/
 pipeline/
   sources.yaml
   src/mentisphere_pipeline/
+    sources.py   # manifest and license gate
+    fetch.py     # fetch-sources
+    fslr.py      # build-fslr
+    demo.py      # build-demo
+    buildio.py   # shared writers
+
+menti/
+  src/menti/
+    resolve.py   # menti resolve
+    lookup.py    # menti at
+    viewurl.py   # menti show
+    server.py    # menti serve
+    aliases.yaml # cited aliases (empty)
 
 scripts/
   check_no_data_files.py
 ```
 
 Atlas files, surfaces and built meshes are not in the repository; they live in `$MENTI_DATA` (see `docs/DATA.md`).
-
-```
-```
 
 ## Naming
 
