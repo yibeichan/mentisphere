@@ -233,7 +233,7 @@ def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
     for key, (name, rgba) in ax_labels.label[0].items():
         if key == 0:
             continue
-        if not _I32.min < key <= _I32.max:
+        if not 0 < key <= _I32.max:
             raise FslrError(f"{where}: label index {key} is not a positive 32-bit integer")
         label = str(name)
         if not label.startswith(atlas.prefix) or not label.endswith(atlas.suffix):

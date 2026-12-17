@@ -138,7 +138,7 @@ A built data folder (`$MENTI_DATA`, or the demo folder below) has this layout, v
   subcortex/<atlas>/<label>.glb                     one mesh per label of a volume atlas
 ```
 
-Vertex order is the same in the GLB, the `coords.bin` and the `labels.bin` of one hemisphere and template. Label 0 means unlabeled and has no row in `table.json`. Region ids are `<atlas>:<label>`. Left hemisphere coordinates have negative x, right hemisphere positive x. A coordinate query is only answered in the atlas's own `space`; the fsLR atlases use `MNI152NLin6Asym` (see below).
+Vertex order is the same in the GLB, the `coords.bin` and the `labels.bin` of one hemisphere and template. Label 0 means unlabeled and has no row in `table.json`. Region ids are `<atlas>:<label>`. Left hemisphere coordinates have negative x, right hemisphere positive x. A coordinate query is only answered in the atlas's own `space`; the fsLR atlases use `MNI152NLin6Asym` (see above).
 
 ## Synthetic demo dataset
 

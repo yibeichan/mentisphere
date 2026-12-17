@@ -346,6 +346,14 @@ def test_unknown_label_refused(tmp_path):
     fail_with(tmp_path, "uses label 99", hcp=dlabel_bytes(hcp_table(), [(rs, rv, rx), (ls, lv, lx)]))
 
 
+def test_negative_label_index_refused(tmp_path):
+    table = hcp_table()
+    table[-1] = table.pop(1)
+    (rs, rv, rx), (ls, lv, lx) = hcp_parts()
+    fail_with(tmp_path, "label index -1 is not a positive",
+              hcp=dlabel_bytes(table, [(rs, rv, np.where(rx == 1, -1, rx)), (ls, lv, lx)]))
+
+
 def test_empty_parcel_refused(tmp_path):
     (rs, rv, rx), (ls, lv, lx) = hcp_parts()
     fail_with(tmp_path, "has no vertex", hcp=dlabel_bytes(hcp_table(), [(rs, rv, np.where(rx == 3, 1, rx)), (ls, lv, lx)]))

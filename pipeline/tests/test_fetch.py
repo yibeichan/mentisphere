@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
+import http.client
 import io
 import urllib.request
 
@@ -82,6 +83,15 @@ def test_network_error_is_a_fetch_error(tmp_path):
     with pytest.raises(FetchError, match="download failed"):
         fetch_file("https://example.org/a", tmp_path / "a", SHA, open_url=broken)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_interrupted_transfer_is_a_fetch_error(tmp_path):
+    class Dropped(FakeResponse):
+        def read(self, size=-1):
+            raise http.client.IncompleteRead(b"part")
+    with pytest.raises(FetchError, match="download failed"):
+        fetch_file("https://example.org/a", tmp_path / "k" / "a", SHA, open_url=lambda url, timeout: Dropped(b""))
+    assert list((tmp_path / "k").iterdir()) == []
 
 
 def test_non_https_refused_before_any_connection():

@@ -9,9 +9,9 @@ place after its sha256 matches; an existing file is never overwritten.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import tempfile
-import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -86,7 +86,7 @@ def fetch_file(url: str, dest: Path, sha256: str, *, open_url: OpenUrl = open_ht
                         raise FetchError(f"{url}: more than {max_bytes} bytes; stopped")
                     digest.update(chunk)
                     out.write(chunk)
-        except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise FetchError(f"{url}: download failed: {exc}") from exc
         if digest.hexdigest() != sha256:
             raise FetchError(f"{url}: sha256 is {digest.hexdigest()}, the manifest has {sha256}")
