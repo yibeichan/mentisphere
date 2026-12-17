@@ -23,9 +23,17 @@ Returns every candidate as JSON: `id`, `atlas`, `label`, `name`, `hemisphere`, `
 `match_type` (`exact`, `alias` or `fuzzy`), `matched_text`, `score`, `alias_citation`.
 Candidates are ordered exact, alias, fuzzy; ties are all returned, never one picked for you.
 
-- exact: casefolded equality with a region id, label or name.
+- exact: casefolded equality with a region id, label or name, or with the label or name without
+  its hemisphere part: `V1` matches `hcpmmp1:L_V1` (label `L_V1`, name `V1 (L)`) and
+  `hcpmmp1:R_V1`. The full label still names one hemisphere (`L_V1`). The hemisphere part is
+  removed only when it matches the region's own hemisphere (`L_`/`LH_` and ` (L)` for L, `R_`/`RH_`
+  and ` (R)` for R). A bare name matches every region of that name in every atlas: Schaefer
+  `Vis_1` returns the parcel of that name in each hemisphere of both 7-network atlases, which are
+  different parcels (use `--atlas`). `matched_text` is the form that matched (`V1`).
+  A region matched exactly that an alias also names keeps that alias's `alias_citation`.
 - alias: equality with a term in an alias table (`--aliases FILE`, default
-  `src/menti/aliases.yaml`, shipped empty). Every entry needs a citation; the loader rejects one without.
+  `src/menti/aliases.yaml`, shipped empty). Every entry needs a citation; the loader rejects one without,
+  and rejects a term that repeats an earlier entry's term (casefolded).
 - fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 

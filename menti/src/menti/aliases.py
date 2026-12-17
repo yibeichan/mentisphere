@@ -36,6 +36,7 @@ def load_aliases(path: Path | None = None) -> list[Alias]:
     if not isinstance(doc, dict) or not isinstance(doc.get("aliases", []), list):
         raise MentiError(f"{path}: expected a mapping with an 'aliases' list")
     out: list[Alias] = []
+    seen: dict[str, int] = {}
     for n, entry in enumerate(doc.get("aliases") or [], start=1):
         where = f"{path}: alias entry {n}"
         if not isinstance(entry, dict):
@@ -48,5 +49,10 @@ def load_aliases(path: Path | None = None) -> list[Alias]:
         if (not isinstance(ids, list) or not ids
                 or not all(isinstance(i, str) and ":" in i for i in ids)):
             raise MentiError(f"{where} ({term!r}) needs a list of '<atlas>:<label>' ids")
+        key = normalize(term)
+        if key in seen:
+            raise MentiError(f"{where} ({term!r}) repeats the term of alias entry {seen[key]}; "
+                             "list all of a term's ids in one entry")
+        seen[key] = n
         out.append(Alias(term.strip(), tuple(ids), citation.strip()))
     return out
