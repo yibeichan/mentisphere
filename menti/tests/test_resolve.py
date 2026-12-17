@@ -143,3 +143,11 @@ def test_exact_match_keeps_alias_citation(demo, tmp_path):
     assert by_id["demo:L_V1"]["alias_citation"] == "Synthetic test fixture, not a real source"
     assert by_id["demo:R_V1"]["alias_citation"] == "Synthetic test fixture, not a real source"
     assert by_id["demo:L_2"]["match_type"] == "alias"
+
+
+def test_repeated_alias_term_rejected(tmp_path):
+    p = tmp_path / "a.yaml"
+    p.write_text('aliases:\n  - term: V1\n    ids: ["demo:L_1"]\n    citation: "a"\n'
+                 '  - term: " v1 "\n    ids: ["demo:R_1"]\n    citation: "b"\n')
+    with pytest.raises(MentiError, match="repeats the term of alias entry 1"):
+        load_aliases(p)
