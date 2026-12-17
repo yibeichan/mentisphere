@@ -219,6 +219,70 @@ function linearRgb(hex: string): [number, number, number] {
   return [color.r, color.g, color.b]
 }
 
+type Rgb = [number, number, number]
+
+/**
+ * Parcel colors darker than this OKLab lightness are lightened for display, so dark parcels stay
+ * readable (more than half of HCP-MMP 1.0's colors are below it). The range [0, LIGHTNESS_FLOOR)
+ * is mapped linearly onto [LIGHTNESS_BASE, LIGHTNESS_FLOOR), which keeps the lightness order of
+ * dark parcels but narrows their lightness differences; hue is kept, and chroma is kept where the
+ * sRGB gamut allows and reduced otherwise. Colors at or above the floor are not touched.
+ * The data folder keeps the atlas's published colors.
+ */
+export const LIGHTNESS_FLOOR = 0.55
+export const LIGHTNESS_BASE = 0.4
+
+export function linearToOklab([r, g, b]: Rgb): Rgb {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+export function oklabToLinear([L, a, b]: Rgb): Rgb {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+}
+
+const inGamut = (rgb: Rgb) => rgb.every((v) => v >= -1e-6 && v <= 1 + 1e-6)
+
+/**
+ * The display color (linear RGB) of `rgb`. Below `floor` its lightness L becomes
+ * base + L * (floor - base) / floor, same hue, chroma kept or, when that would leave the sRGB
+ * gamut, reduced to the largest that fits. A color at or above the floor is returned unchanged.
+ */
+export function liftToFloor(rgb: Rgb, floor: number = LIGHTNESS_FLOOR, base: number = LIGHTNESS_BASE): Rgb {
+  const [L, a, b] = linearToOklab(rgb)
+  if (L >= floor) return rgb
+  const target = base + (L * (floor - base)) / floor
+  let lo = 0
+  let hi = 1
+  if (inGamut(oklabToLinear([target, a, b]))) lo = 1
+  else {
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2
+      if (inGamut(oklabToLinear([target, a * mid, b * mid]))) lo = mid
+      else hi = mid
+    }
+  }
+  return oklabToLinear([target, a * lo, b * lo]).map((v) => Math.min(1, Math.max(0, v))) as Rgb
+}
+
+/** Display color (linear RGB) of a table color: lightened when darker than the floor. */
+function displayRgb(hex: string): Rgb {
+  return liftToFloor(linearRgb(hex))
+}
+
 /** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
 export const BORDER_SHADE = 0.55
 
@@ -249,7 +313,8 @@ export function borderVertices(labels: Int32Array, triangles: ArrayLike<number>)
 }
 
 /**
- * Per-vertex colors from labels: the table color of each vertex's label, neutral gray for 0.
+ * Per-vertex colors from labels: the table color of each vertex's label (lightened when darker than
+ * LIGHTNESS_FLOOR), neutral gray for 0.
  * Vertices flagged in `border` (see borderVertices) are shaded darker.
  */
 export function paintLabels(
@@ -262,7 +327,7 @@ export function paintLabels(
   if (border && border.length !== labels.length) throw new DataError('border array does not match the vertex count')
   const neutral = linearRgb(NEUTRAL_COLOR)
   const lut = new Map<number, [number, number, number]>()
-  for (const row of table.rows) lut.set(row.index, linearRgb(row.color))
+  for (const row of table.rows) lut.set(row.index, displayRgb(row.color))
   for (let i = 0; i < labels.length; i++) {
     const rgb = lut.get(labels[i]) ?? neutral
     const shade = border && border[i] ? BORDER_SHADE : 1
