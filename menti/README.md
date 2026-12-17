@@ -7,8 +7,8 @@ opens the app on chosen regions) and `serve` (local server for the data folder a
 ```bash
 cd menti
 uv run menti --data "$MENTI_DATA" resolve "L_46" [--atlas K]
-uv run menti --data "$MENTI_DATA" at -42,18,30 --space fsLR
-uv run menti at 10,-20,30 --space MNI152 --text
+uv run menti --data "$MENTI_DATA" at -42,18,30 --space MNI152NLin6Asym
+uv run menti at 10,-20,30 --space MNI152NLin6Asym --text
 uv run menti --data "$MENTI_DATA" show hcpmmp1:L_46 --view medial --text
 uv run menti --data "$MENTI_DATA" serve
 ```

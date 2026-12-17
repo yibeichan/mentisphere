@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 MentiSphere is being built as a viewer of real brain anatomy: fsLR 32k and fsaverage cortical surfaces colored by several atlases, and real subcortical meshes. The planned command-line tool, `menti`, resolves region names and coordinates to atlas parcels and produces links and snapshots of exact views. It will overlay the user's own result files, read from local paths. Function information will come only from cited sources.
 
-Licensed atlas files and built data will live in a local folder outside git (`$MENTI_DATA`). The user's own result files stay where they are and will be read from local paths; they are never copied into the repository or `$MENTI_DATA`. See `docs/DATA.md`. The frontend draws only what a data folder provides; without one it shows how to build the demo dataset.
+Licensed source files live in a sources folder and built data in a local folder outside git (`$MENTI_DATA`). The user's own result files stay where they are and will be read from local paths; they are never copied into the repository or `$MENTI_DATA`. See `docs/DATA.md`. The frontend draws only what a data folder provides; without one it shows how to build the demo dataset.
 
 ## Development Commands
 
@@ -68,7 +68,7 @@ The first prototype drew 12 placeholder regions with a quiz and a Both/Surface/D
 
 ### Phase 2
 1. License-gated source manifest and data guard
-2. Real fsLR surfaces with Schaefer 2018, HCP-MMP 1.0 and DKT labels
+2. Real fsLR surfaces with Schaefer 2018, HCP-MMP 1.0 and DKT labels (fsLR, Schaefer and HCP-MMP done; DKT not built yet)
 3. Frontend on the real surface with atlas switch and view state in the URL
 4. `menti resolve / at / show / serve` with a region catalog and cited aliases
 
@@ -82,7 +82,7 @@ The first prototype drew 12 placeholder regions with a quiz and a Both/Surface/D
 ## Data Sources
 - Surfaces and atlases: HCP S1200 fsLR 32k, fsaverage, HCP-MMP 1.0, Desikan-Killiany/DKT, Schaefer 2018, Harvard-Oxford, Julich-Brain, Brodmann, Tian S4
 - **Neurosynth**: Function-region associations
-- Every source is listed in `pipeline/sources.yaml` with its license and citation, and will be built only when its license is audited, local use is allowed and a checksum is recorded.
+- Every source is listed in `pipeline/sources.yaml` with its license and citation, and is built only when its license is audited, local use is allowed and a checksum is recorded.
 
 ## Performance Targets
 - Initial load: <3 seconds
@@ -115,7 +115,8 @@ GET /api/atlases          # List available atlases
 ✅ Viewer of a built data folder (surface, atlas switch, selection, URL state), exercised with the synthetic demo dataset
 ✅ The 12 placeholder regions, the quiz and the Both/Surface/Deep filter are removed
 ✅ License-gated source manifest and data guard (CI)
-⏳ Real surface pipeline and label arrays
+✅ `menti-pipeline fetch-sources` and `build-fslr`: fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 labels (space MNI152NLin6Asym)
+⏳ DKT and fsaverage surfaces (not built yet)
 ⏳ `menti` CLI
 ⏳ Overlays, function content
 
