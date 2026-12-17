@@ -166,7 +166,7 @@ Acceptance criteria:
 
 ### Build order
 
-Milestones 3 to 6 are replaced by this order of work. Steps 1 to 3 are done; step 4 is done except for the aliases.
+Milestones 3 to 6 are replaced by this order of work. Steps 1 to 3 are done; step 4 is done except for further alias batches.
 
 1. Done: license-gated source manifest, data guard and docs.
 2. Done: pipeline for fsLR surfaces plus Schaefer 2018 and HCP-MMP 1.0 label arrays (built by `build-fslr`; the HCP files need a manual download under the HCP data use terms). DKT label arrays are not built yet: the manifest lists DKT on fsaverage only.

@@ -83,6 +83,13 @@ def test_alias_to_missing_region_warns(demo, tmp_path):
     assert cands == [] and "demo:L_99" in warns[0]
 
 
+def test_alias_to_missing_atlas_warns_once(demo, tmp_path):
+    p = tmp_path / "a.yaml"
+    p.write_text('aliases:\n  - term: ghost\n    ids: ["nope:L_1", "nope:R_1", "nope:L_2"]\n    citation: "c"\n')
+    cands, warns = resolve(Data(demo), "ghost", load_aliases(p))
+    assert cands == [] and warns == ["alias 'ghost' names 3 region(s) of atlas 'nope', which is not in this data folder"]
+
+
 def test_cli_json_schema_and_exit_codes(demo, aliases, capsys):
     assert main(["--data", str(demo), "resolve", "dlPFC", "--aliases", str(aliases)]) == 0
     doc = json.loads(capsys.readouterr().out)

@@ -37,10 +37,22 @@ def test_terms_are_unique(shipped):
     assert len(terms) == len(set(terms))
 
 
-def test_every_citation_gives_source_and_page(shipped):
+CITATION = re.compile(r"Glasser MF et al\. \(2016\) .*Nature 536:171-178\. Supplementary Neuroanatomical Results, "
+                      r"p\. \d+[^\u201c]*: \u201c([^\u201d]+)\u201d")
+
+
+def test_every_citation_gives_source_page_and_quote(shipped):
     for a in shipped:
-        assert "Glasser" in a.citation and "Nature 536:171-178" in a.citation, a.term
-        assert re.search(r"p\. \d+", a.citation), f"{a.term!r}: citation has no page"
+        assert CITATION.fullmatch(a.citation), f"{a.term!r}: citation not in the expected form"
+
+
+def test_every_area_is_named_in_its_quote(shipped):
+    """Catches an id that points at the wrong area in both hemispheres: the quote must name each area."""
+    for a in shipped:
+        quote = CITATION.fullmatch(a.citation).group(1)
+        for area in {rid.split("_", 1)[1] for rid in a.ids}:
+            assert re.search(rf"(?<![A-Za-z0-9-]){re.escape(area)}(?![A-Za-z0-9-])", quote), (
+                f"{a.term!r}: area {area} is not named in the quoted text")
 
 
 def _real_catalog():

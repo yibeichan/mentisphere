@@ -86,8 +86,8 @@ aliases:
     ids: ["hcpmmp1:L_PEF", "hcpmmp1:R_PEF"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 31: “the Frontal Eye Field (FEF) and the Premotor Eye Field (PEF)”"
   - term: "premotor cortex"
-    ids: ["hcpmmp1:L_6d", "hcpmmp1:L_6a", "hcpmmp1:L_FEF", "hcpmmp1:L_6v", "hcpmmp1:L_6r", "hcpmmp1:L_PEF", "hcpmmp1:L_55b", "hcpmmp1:R_6d", "hcpmmp1:R_6a", "hcpmmp1:R_FEF", "hcpmmp1:R_6v", "hcpmmp1:R_6r", "hcpmmp1:R_PEF", "hcpmmp1:R_55b"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “This section includes six areas that occupy what is typically called the premotor region anterior to area 4 ... Area 55b lies immediately anterior to area 4, splitting premotor cortex into superior and inferior subdivisions ... The superior premotor subdivisions include areas 6d, 6a, and the frontal eye field (FEF), whereas the inferior premotor subdivisions include 6v, 6r, and the premotor eye field (PEF).”"
+    ids: ["hcpmmp1:L_6d", "hcpmmp1:L_6a", "hcpmmp1:L_FEF", "hcpmmp1:L_6v", "hcpmmp1:L_6r", "hcpmmp1:L_PEF", "hcpmmp1:R_6d", "hcpmmp1:R_6a", "hcpmmp1:R_FEF", "hcpmmp1:R_6v", "hcpmmp1:R_6r", "hcpmmp1:R_PEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “This section includes six areas that occupy what is typically called the premotor region anterior to area 4 ... The superior premotor subdivisions include areas 6d, 6a, and the frontal eye field (FEF), whereas the inferior premotor subdivisions include 6v, 6r, and the premotor eye field (PEF).”"
   - term: "superior premotor cortex"
     ids: ["hcpmmp1:L_6d", "hcpmmp1:L_6a", "hcpmmp1:L_FEF", "hcpmmp1:R_6d", "hcpmmp1:R_6a", "hcpmmp1:R_FEF"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “The superior premotor subdivisions include areas 6d, 6a, and the frontal eye field (FEF)”"
@@ -124,12 +124,12 @@ aliases:
   - term: "orbitofrontal cortex"
     ids: ["hcpmmp1:L_OFC", "hcpmmp1:L_pOFC", "hcpmmp1:R_OFC", "hcpmmp1:R_pOFC"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 69: “we identified two distinct complexes, the orbitofrontal complex (OFC) and the posterior orbitofrontal complex (pOFC)”"
-  - term: "retrosplenial cortex"
-    ids: ["hcpmmp1:L_RSC", "hcpmmp1:R_RSC"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)”"
   - term: "retrosplenial complex"
     ids: ["hcpmmp1:L_RSC", "hcpmmp1:R_RSC"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)”"
+  - term: "retrosplenial cortex"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:L_POS1", "hcpmmp1:R_RSC", "hcpmmp1:R_POS1"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 60-61: “The real retrosplenial complex (RSC) ... Given the strong activation of area POS1 in the PLACE-AVG task contrast, it likely corresponds to the scene-selective region identified as ‘retrosplenial cortex’ in some neuroimaging studies ... However, it is a misnomer to call this region retrosplenial cortex”"
   - term: "anterior insula"
     ids: ["hcpmmp1:L_AAIC", "hcpmmp1:L_MI", "hcpmmp1:R_AAIC", "hcpmmp1:R_MI"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 42: “We identified two areas in the anterior insula, the anterior agranular insular complex (AAIC) and the Middle Insular area (MI).”"
@@ -149,8 +149,8 @@ aliases:
     ids: ["hcpmmp1:L_TPOJ1", "hcpmmp1:L_TPOJ2", "hcpmmp1:L_TPOJ3", "hcpmmp1:L_STV", "hcpmmp1:L_PSL", "hcpmmp1:R_TPOJ1", "hcpmmp1:R_TPOJ2", "hcpmmp1:R_TPOJ3", "hcpmmp1:R_STV", "hcpmmp1:R_PSL"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 48: “This region contains five multimodal areas, TPOJ1, TPOJ2, TPOJ3, STV, and PSL”"
   - term: "TPOJ"
-    ids: ["hcpmmp1:L_TPOJ1", "hcpmmp1:L_TPOJ2", "hcpmmp1:L_TPOJ3", "hcpmmp1:L_STV", "hcpmmp1:L_PSL", "hcpmmp1:R_TPOJ1", "hcpmmp1:R_TPOJ2", "hcpmmp1:R_TPOJ3", "hcpmmp1:R_STV", "hcpmmp1:R_PSL"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 48: “This region contains five multimodal areas, TPOJ1, TPOJ2, TPOJ3, STV, and PSL”"
+    ids: ["hcpmmp1:L_TPOJ1", "hcpmmp1:L_TPOJ2", "hcpmmp1:L_TPOJ3", "hcpmmp1:R_TPOJ1", "hcpmmp1:R_TPOJ2", "hcpmmp1:R_TPOJ3"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 84 (Table 1): “TPOJ1 Area TemporoParietoOccipital Junction 1; TPOJ2 Area TemporoParietoOccipital Junction 2; TPOJ3 Area TemporoParietoOccipital Junction 3”"
   - term: "temporal pole"
     ids: ["hcpmmp1:L_TGd", "hcpmmp1:L_TGv", "hcpmmp1:R_TGd", "hcpmmp1:R_TGv"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 46: “The temporal polar cortex was divided into two areas, TGd and TGv.”"
