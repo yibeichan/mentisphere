@@ -8,6 +8,7 @@ and the checksum of every acquired file is recorded.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import Enum
 from pathlib import Path
@@ -79,12 +80,10 @@ def _check_sha256(value: str | None) -> str | None:
     return value
 
 
-class FetchAcquisition(_Model):
-    mode: Literal["fetch"]
-    url: HttpsUrl
-    sha256: str | None
-
-    _sha = field_validator("sha256")(_check_sha256)
+def _check_filename(value: str) -> str:
+    if "\\" in value or any(part in ("", ".", "..") for part in value.split("/")):
+        raise ValueError("filename must be a relative path with no empty, '.' or '..' parts")
+    return value
 
 
 class AcquisitionFile(_Model):
@@ -92,13 +91,40 @@ class AcquisitionFile(_Model):
     sha256: str | None
 
     _sha = field_validator("sha256")(_check_sha256)
+    _name = field_validator("filename")(_check_filename)
 
-    @field_validator("filename")
-    @classmethod
-    def _relative_filename(cls, value: str) -> str:
-        if "\\" in value or any(part in ("", ".", "..") for part in value.split("/")):
-            raise ValueError("filename must be a relative path with no empty, '.' or '..' parts")
-        return value
+
+class FetchFile(AcquisitionFile):
+    url: HttpsUrl
+
+
+def _check_file_shape(acq: "FetchAcquisition | ManualAcquisition", single: tuple[str, ...]) -> None:
+    """One file given as fields, or a `files` list, never both; names must not repeat."""
+    if acq.files is None:
+        if any(name not in acq.model_fields_set for name in single):
+            raise ValueError(f"{acq.mode} acquisition needs {' and '.join(single)} fields, or a files list")
+        return
+    if not acq.files:
+        raise ValueError("files must contain at least one file")
+    if any(name in acq.model_fields_set for name in single):
+        raise ValueError(f"use either {'/'.join(single)} or files, not both")
+    names = [item.filename for item in acq.files]
+    if len(names) != len(set(names)):
+        raise ValueError("files must not repeat a filename")
+
+
+class FetchAcquisition(_Model):
+    mode: Literal["fetch"]
+    url: HttpsUrl | None = None
+    sha256: str | None = None
+    files: list[FetchFile] | None = None
+
+    _sha = field_validator("sha256")(_check_sha256)
+
+    @model_validator(mode="after")
+    def _one_file_shape(self) -> "FetchAcquisition":
+        _check_file_shape(self, ("url", "sha256"))
+        return self
 
 
 class ManualAcquisition(_Model):
@@ -113,27 +139,11 @@ class ManualAcquisition(_Model):
     @field_validator("filename")
     @classmethod
     def _relative_filename(cls, value: str | None) -> str | None:
-        if value is not None and (
-            "\\" in value or any(part in ("", ".", "..") for part in value.split("/"))
-        ):
-            raise ValueError("filename must be a relative path with no empty, '.' or '..' parts")
-        return value
+        return None if value is None else _check_filename(value)
 
     @model_validator(mode="after")
     def _one_file_shape(self) -> "ManualAcquisition":
-        if self.files is None:
-            if self.filename is None or "sha256" not in self.model_fields_set:
-                raise ValueError(
-                    "manual acquisition needs filename and sha256 fields, or a files list"
-                )
-            return self
-        if not self.files:
-            raise ValueError("files must contain at least one file")
-        if "filename" in self.model_fields_set or "sha256" in self.model_fields_set:
-            raise ValueError("use either filename/sha256 or files, not both")
-        names = [item.filename for item in self.files]
-        if len(names) != len(set(names)):
-            raise ValueError("files must not repeat a filename")
+        _check_file_shape(self, ("filename", "sha256"))
         return self
 
 
@@ -244,6 +254,27 @@ def load_sources(path: Path) -> list[Source]:
     return sources
 
 
+@dataclass(frozen=True)
+class AcquiredFile:
+    """One file of a source: its relative name, download URL (fetch only) and checksum."""
+
+    filename: str
+    url: str | None
+    sha256: str | None
+
+
+def source_files(source: Source) -> list[AcquiredFile]:
+    """The files of a source, in manifest order."""
+    acq = source.acquisition
+    if acq.files is not None:
+        return [AcquiredFile(f.filename, str(f.url) if isinstance(f, FetchFile) else None, f.sha256)
+                for f in acq.files]
+    if isinstance(acq, FetchAcquisition):
+        url = str(acq.url)
+        return [AcquiredFile(url.split("?")[0].rstrip("/").rsplit("/", 1)[-1], url, acq.sha256)]
+    return [AcquiredFile(acq.filename, None, acq.sha256)]
+
+
 def missing_conditions(source: Source) -> list[str]:
     """Return every unmet build condition; an empty list means buildable.
 
@@ -256,20 +287,14 @@ def missing_conditions(source: Source) -> list[str]:
         missing.append("license not audited")
     if source.license.local_use is not True:
         missing.append("local use not allowed or unclear")
-    acquisition = source.acquisition
-    if isinstance(acquisition, ManualAcquisition) and acquisition.files is not None:
-        missing_files = [
-            item.filename
-            for item in acquisition.files
-            if item.sha256 is None or not _SHA256_RE.fullmatch(item.sha256)
-        ]
-        if missing_files:
-            missing.append("no sha256 checksum for " + ", ".join(missing_files))
-        return missing
-    sha = acquisition.sha256
     # Checked again here because a Source can be built or copied without validation.
-    if sha is None or not _SHA256_RE.fullmatch(sha):
-        missing.append("no sha256 checksum")
+    bad = [f.filename for f in source_files(source)
+           if f.sha256 is None or not _SHA256_RE.fullmatch(f.sha256)]
+    if bad:
+        if source.acquisition.files is None:
+            missing.append("no sha256 checksum")
+        else:
+            missing.append("no sha256 checksum for " + ", ".join(bad))
     return missing
 
 
