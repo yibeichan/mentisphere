@@ -37,21 +37,42 @@ def test_terms_are_unique(shipped):
     assert len(terms) == len(set(terms))
 
 
-CITATION = re.compile(r"Glasser MF et al\. \(2016\) .*Nature 536:171-178\. Supplementary Neuroanatomical Results, "
-                      r"p\. \d+[^\u201c]*: \u201c([^\u201d]+)\u201d")
+# Sources a shipped citation may cite. A citation is one or more segments "<source>, p. <page>: “<quote>”"
+# joined by " | ", one segment per source the entry relies on.
+SOURCES = (
+    "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. "
+    "Supplementary Neuroanatomical Results",
+    "Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual "
+    "motion. Brain Struct Funct 225:2091-2110",
+    "Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for "
+    "spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047",
+)
+SEGMENT = re.compile(r"(?P<source>.+?), p\. (?P<page>\d+[^\u201c]*): \u201c(?P<quote>[^\u201d]+)\u201d")
+# Area names a source spells differently from the HCP-MMP label.
+SPELLINGS = {"ProS": ("ProS", "Pros")}  # Sulpizio et al. (2020) write "Pros"
+
+
+def _segments(citation):
+    parts = citation.split(" | ")
+    found = [SEGMENT.fullmatch(p) for p in parts]
+    return found if all(found) else None
 
 
 def test_every_citation_gives_source_page_and_quote(shipped):
     for a in shipped:
-        assert CITATION.fullmatch(a.citation), f"{a.term!r}: citation not in the expected form"
+        segments = _segments(a.citation)
+        assert segments, f"{a.term!r}: citation not in the expected form"
+        for m in segments:
+            assert m["source"] in SOURCES, f"{a.term!r}: unknown source {m['source']!r}"
 
 
 def test_every_area_is_named_in_its_quote(shipped):
-    """Catches an id that points at the wrong area in both hemispheres: the quote must name each area."""
+    """Catches an id that points at the wrong area in both hemispheres: some quote must name each area."""
     for a in shipped:
-        quote = CITATION.fullmatch(a.citation).group(1)
+        quotes = " ".join(m["quote"] for m in _segments(a.citation))
         for area in {rid.split("_", 1)[1] for rid in a.ids}:
-            assert re.search(rf"(?<![A-Za-z0-9-]){re.escape(area)}(?![A-Za-z0-9-])", quote), (
+            assert any(re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])", quotes)
+                       for name in SPELLINGS.get(area, (area,))), (
                 f"{a.term!r}: area {area} is not named in the quoted text")
 
 

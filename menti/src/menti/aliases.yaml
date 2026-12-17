@@ -4,6 +4,8 @@
 # (Glasser et al. 2016). An entry is included only where that text states that the term
 # corresponds to the listed areas or names them as the term's areas; every citation gives the
 # page and the supporting text. A term maps to the areas in both hemispheres.
+# The retrosplenial terms also cite Sulpizio et al. (2020) and Rolls et al. (2024) for the
+# scene-selective region; a citation that relies on several sources joins them with " | ".
 #
 # Entry format:
 #   - term: "<name people use>"
@@ -124,12 +126,18 @@ aliases:
   - term: "orbitofrontal cortex"
     ids: ["hcpmmp1:L_OFC", "hcpmmp1:L_pOFC", "hcpmmp1:R_OFC", "hcpmmp1:R_pOFC"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 69: “we identified two distinct complexes, the orbitofrontal complex (OFC) and the posterior orbitofrontal complex (pOFC)”"
-  - term: "retrosplenial complex"
-    ids: ["hcpmmp1:L_RSC", "hcpmmp1:R_RSC"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)”"
   - term: "retrosplenial cortex"
-    ids: ["hcpmmp1:L_RSC", "hcpmmp1:L_POS1", "hcpmmp1:R_RSC", "hcpmmp1:R_POS1"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 60-61: “The real retrosplenial complex (RSC) ... Given the strong activation of area POS1 in the PLACE-AVG task contrast, it likely corresponds to the scene-selective region identified as ‘retrosplenial cortex’ in some neuroimaging studies ... However, it is a misnomer to call this region retrosplenial cortex”"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:L_POS1", "hcpmmp1:L_ProS", "hcpmmp1:L_DVT", "hcpmmp1:R_RSC", "hcpmmp1:R_POS1", "hcpmmp1:R_ProS", "hcpmmp1:R_DVT"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 60-61: “The real retrosplenial complex (RSC) ... Given the strong activation of area POS1 in the PLACE-AVG task contrast, it likely corresponds to the scene-selective region identified as ‘retrosplenial cortex’ in some neuroimaging studies ... However, it is a misnomer to call this region retrosplenial cortex” | Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2101: “the RSC (blue spot in the close-up of Fig. 6b) includes portions of other areas such as Pros, DVT and POS1”"
+  - term: "retrosplenial complex"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:L_POS1", "hcpmmp1:L_ProS", "hcpmmp1:L_DVT", "hcpmmp1:R_RSC", "hcpmmp1:R_POS1", "hcpmmp1:R_ProS", "hcpmmp1:R_DVT"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)” | Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2096, 2101: “the retrosplenial complex (RSC), in the retrosplenial/parieto-occipital sulcus, at the junction with the anterior calcarine sulcus ... the RSC (blue spot in the close-up of Fig. 6b) includes portions of other areas such as Pros, DVT and POS1”"
+  - term: "RSC"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:L_POS1", "hcpmmp1:L_ProS", "hcpmmp1:L_DVT", "hcpmmp1:R_RSC", "hcpmmp1:R_POS1", "hcpmmp1:R_ProS", "hcpmmp1:R_DVT"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)” | Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2096, 2101: “the retrosplenial complex (RSC), in the retrosplenial/parieto-occipital sulcus, at the junction with the anterior calcarine sulcus ... the RSC (blue spot in the close-up of Fig. 6b) includes portions of other areas such as Pros, DVT and POS1”"
+  - term: "retrosplenial scene area"
+    ids: ["hcpmmp1:L_POS1", "hcpmmp1:L_ProS", "hcpmmp1:L_DVT", "hcpmmp1:R_POS1", "hcpmmp1:R_ProS", "hcpmmp1:R_DVT"]
+    citation: "Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047, p. 2: “the retrosplenial scene area (ProS and DVT)” | Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2101: “the RSC (blue spot in the close-up of Fig. 6b) includes portions of other areas such as Pros, DVT and POS1”"
   - term: "anterior insula"
     ids: ["hcpmmp1:L_AAIC", "hcpmmp1:L_MI", "hcpmmp1:R_AAIC", "hcpmmp1:R_MI"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 42: “We identified two areas in the anterior insula, the anterior agranular insular complex (AAIC) and the Middle Insular area (MI).”"

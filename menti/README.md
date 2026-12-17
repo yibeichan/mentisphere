@@ -36,7 +36,10 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   and rejects a term that repeats an earlier entry's term (casefolded). The shipped
   table maps common terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
   HCP-MMP areas in both hemispheres, each cited to the page of Glasser et al. (2016), Supplementary
-  Neuroanatomical Results, that ties the term to those areas.
+  Neuroanatomical Results, that ties the term to those areas. The retrosplenial terms return both
+  readings of the name: area RSC (the anatomical retrosplenial cortex) and POS1, ProS and DVT, which
+  the scene-selective region of fMRI studies spans (Sulpizio et al. 2020; Rolls et al. 2024).
+  A citation that relies on several sources lists them separated by ` | `.
 - fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 
