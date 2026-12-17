@@ -14,6 +14,7 @@ import {
   paintLabels,
   liftToFloor,
   linearToOklab,
+  oklabToLinear,
   LIGHTNESS_FLOOR,
   LIGHTNESS_BASE,
   parseCatalog,
@@ -103,6 +104,25 @@ describe('lightness floor', () => {
       expect(v).toBeGreaterThanOrEqual(0)
       expect(v).toBeLessThanOrEqual(1)
     }
+  })
+
+  it('uses a floor of 0.55 and a base of 0.40', () => {
+    expect(oklch(liftToFloor([0, 0, 0])).L).toBeCloseTo(0.4, 4)
+    const nearFloor = oklch(liftToFloor(oklabToLinear([0.549, 0, 0]))).L
+    expect(nearFloor).toBeCloseTo(0.4 + (0.549 * 0.15) / 0.55, 4)
+    expect(nearFloor).toBeLessThan(0.55)
+  })
+
+  it('reduces chroma only when a saturated dark color would leave the sRGB gamut', () => {
+    const blue = linear('#0000ff')
+    const before = oklch(blue)
+    const after = oklch(liftToFloor(blue))
+    expect(after.L).toBeCloseTo(mapped(before.L), 4)
+    expect(after.h).toBeCloseTo(before.h, 3)
+    expect(after.C).toBeGreaterThan(0.2)
+    expect(after.C).toBeLessThan(before.C - 0.01)
+    const dull = linear('#1a0a3a')
+    expect(oklch(liftToFloor(dull)).C).toBeCloseTo(oklch(dull).C, 4)
   })
 
   it('keeps the lightness order of two dark colors and does not make them equal', () => {

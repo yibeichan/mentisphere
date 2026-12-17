@@ -222,10 +222,11 @@ function linearRgb(hex: string): [number, number, number] {
 type Rgb = [number, number, number]
 
 /**
- * Parcel colors darker than this OKLab lightness are lightened for display, so near-black parcels
- * (many in HCP-MMP 1.0) stay readable. The range [0, LIGHTNESS_FLOOR) is mapped linearly onto
- * [LIGHTNESS_BASE, LIGHTNESS_FLOOR), which keeps the lightness order of dark parcels; hue is kept
- * and so is chroma as far as the sRGB gamut allows. Colors at or above the floor are not touched.
+ * Parcel colors darker than this OKLab lightness are lightened for display, so dark parcels stay
+ * readable (more than half of HCP-MMP 1.0's colors are below it). The range [0, LIGHTNESS_FLOOR)
+ * is mapped linearly onto [LIGHTNESS_BASE, LIGHTNESS_FLOOR), which keeps the lightness order of
+ * dark parcels but narrows their lightness differences; hue is kept, and chroma is kept where the
+ * sRGB gamut allows and reduced otherwise. Colors at or above the floor are not touched.
  * The data folder keeps the atlas's published colors.
  */
 export const LIGHTNESS_FLOOR = 0.55
