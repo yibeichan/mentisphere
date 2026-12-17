@@ -209,7 +209,7 @@ const probes = new Map<string, Promise<boolean>>()
  * does not list surfaces, so this asks for the two files with HEAD requests (a dev server that
  * answers an unknown path with its HTML page counts as not serving it). The answer is kept per
  * template and surface only when every answer is definitive (served, 404 or 410, or an HTML page); a
- * network failure or another status, such as a 5xx from a proxy, counts as unavailable for now and
+ * network failure or another status, such as a 5xx from a proxy (HTML error page or not), counts as unavailable for now and
  * is not kept, so a later call asks again.
  */
 export function surfaceAvailable(template: string, surface: Surface): Promise<boolean> {
@@ -219,8 +219,9 @@ export function surfaceAvailable(template: string, surface: Surface): Promise<bo
   const probe = Promise.all(
     HEMIS.map(async (hemi) => {
       const response = await fetch(`${DATA_ROOT}surfaces/${template}/${hemi}.${surface}.glb`, { method: 'HEAD', cache: 'no-cache' })
-      if ((response.headers.get('content-type') ?? '').includes('text/html')) return false
-      if (response.ok) return true
+      // A served answer counts only if it is not an HTML page (an SPA fallback). Statuses other than
+      // 404 and 410, such as a 5xx error page or a 401, 403 or 405, are asked again next time.
+      if (response.ok) return !(response.headers.get('content-type') ?? '').includes('text/html')
       if (response.status === 404 || response.status === 410) return false
       throw new Error(`HTTP ${response.status}`)
     }),

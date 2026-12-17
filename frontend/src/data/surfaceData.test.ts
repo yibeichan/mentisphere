@@ -234,7 +234,7 @@ describe('borderVertices', () => {
   const grid = [0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5]
   const marked = (border: Uint8Array) => Array.from(border.keys()).filter((i) => border[i] === 1)
 
-it('marks only the larger-label side of an edge between two parcels', () => {
+  it('marks only the larger-label side of an edge between two parcels', () => {
     // Parcel 1 on the left (vertices 0, 1, 3, 4), parcel 2 on the right (2, 5).
     const border = borderVertices(Int32Array.from([1, 1, 2, 1, 1, 2]), grid)
     expect(marked(border)).toEqual([2, 5])

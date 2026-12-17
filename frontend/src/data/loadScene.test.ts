@@ -338,4 +338,13 @@ describe('surfaceAvailable with a transient server error', () => {
       resetSurfaceProbes()
     }
   })
+
+  it('does not keep a 5xx error page served as HTML', async () => {
+    let status = 502
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'text/html' } })))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    status = 200
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'model/gltf-binary' } })))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+  })
 })
