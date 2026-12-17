@@ -43,7 +43,6 @@ Frontend:
 Backend:
 
 - FastAPI
-- Pydantic
 - Pytest
 - Python 3.12
 
