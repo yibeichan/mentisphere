@@ -32,7 +32,7 @@ import numpy as np
 
 from .data import HEMIS, Atlas, Data, MentiError, debug_enabled
 
-DEFAULT_MAX_DISTANCE = 3.0
+DEFAULT_MAX_DISTANCE = 5.0
 DEFAULT_MIDLINE_MARGIN = 1.0
 
 

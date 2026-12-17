@@ -42,10 +42,25 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
-- An unlabeled vertex or voxel, or one beyond `--max-distance` (default 3 mm), gives status
+- An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
 - `--max-distance` and `--midline-margin` must be finite and at least 0.
+- Why 5 mm: the fsLR group-average midthickness surface is smoother than the cortex of the MNI152
+  template, so cortical coordinates often lie a few millimeters from it. Over every 1 mm voxel of the
+  Harvard-Oxford subcortical atlas (maxprob thr50, MNI152NLin6Asym), voxels labeled cortex lie a median
+  of 2.4 mm from the surface. At 5 mm, 83% of them get an HCP-MMP label (59% at 3 mm). Other classes
+  at 5 mm (3 mm): putamen 0.8% (0%), accumbens 1.6% (0%), lateral ventricle 0.9% (1 voxel), brainstem 0.3%
+  (0%), thalamus 2 of 18,335 voxels at both limits, caudate and pallidum none, amygdala 5.7% (2.5%).
+  Hippocampus voxels get a label about half the time (53%, 47% at 3 mm); HCP-MMP includes hippocampal
+  and nearby medial temporal areas. Every `label` result reports its distance (`distance_mm`, also with
+  `--text`), so a borderline label is visible.
+- The same default bounds the nearest-voxel search in volume atlases, and `in_range` and exit code 3
+  follow it: a point whose nearest vertex or labeled voxel lies 3 to 5 mm away exits 0 or 1, not 3,
+  unless `--max-distance 3` is passed.
+- Why 1 mm: among voxels labeled cortex with |x| < 2 mm, a 1 mm margin assigned 0.17% (32 of 19,130)
+  to the wrong hemisphere and made 27% ambiguous; at |x| >= 2 mm it assigned none to the wrong
+  hemisphere.
 - A `--space` that matches no atlas (exact, case-sensitive match) is an error listing the
   available spaces. Atlases in other spaces are `skipped` when at least one atlas matches.
 - An atlas whose files are broken is reported with status `error` and a `reason`; the other

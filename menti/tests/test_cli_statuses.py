@@ -36,7 +36,7 @@ CASES = [
     ("label-surface", _none, ["-2,0.2,0", "--atlas", "demo"], "demo", "label", 0),
     ("label-volume", _none, ["-8,26,17", "--atlas", "demo-sub"], "demo-sub", "label", 0),
     ("nearest-surface", _none, ["-5,0,0", "--atlas", "demo"], "demo", "nearest", 1),
-    ("nearest-surface-no-label", _none, ["-10,0,0", "--atlas", "demo"], "demo", "nearest", 3),
+    ("nearest-surface-no-label", _none, ["-12,0,0", "--atlas", "demo"], "demo", "nearest", 3),
     ("nearest-volume", _none, ["-6.9,26,17", "--atlas", "demo-sub"], "demo-sub", "nearest", 1),
     ("ambiguous-surface", _none, ["0.3,0,0", "--atlas", "demo"], "demo", "ambiguous", 0),
     ("ambiguous-volume", _boundary_volume, ["-7,26,17", "--atlas", "demo-sub"], "demo-sub", "ambiguous", 0),
