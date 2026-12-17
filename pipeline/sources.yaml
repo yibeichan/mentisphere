@@ -4,14 +4,14 @@
 sources:
   - key: fslr-hcp-s1200
     kind: surface
-    name: "HCP S1200 group-average fsLR 32k surfaces"
-    version: "S1200 GroupAvg v1"
+    name: "HCP S1200 group-average fsLR 32k surfaces (MSMAll)"
+    version: "S1200 GroupAvg, MSMAll, 32k_fs_LR"
     space: "fsLR-32k"
     license:
       name: "WU-Minn HCP Open Access Data Use Terms"
       url: https://www.humanconnectome.org/study/hcp-young-adult/document/wu-minn-hcp-consortium-open-access-data-use-terms
       local_use: true
-      copy_between_own_machines: null
+      copy_between_own_machines: true
       redistribute: true
       attribution: "Acknowledge WU-Minn HCP data per Data Use Term 5"
       audited: 2026-11-16
@@ -20,9 +20,20 @@ sources:
       doi: "10.1016/j.neuroimage.2013.05.041"
     acquisition:
       mode: manual
-      instructions_url: https://humanconnectome.org/study/hcp-young-adult/article/s1200-group-average-data-release
-      filename: "HCP_S1200_GroupAvg_v1.zip"
-      sha256: null
+      instructions_url: https://balsa.wustl.edu/reference/show/pkXDZ
+      files:
+        - filename: "S1200.L.inflated_MSMAll.32k_fs_LR.surf.gii"
+          sha256: 6a66a41a0be0190e252e895677a85181c3805852f71b49c93946105c993aed35
+        - filename: "S1200.L.midthickness_MSMAll.32k_fs_LR.surf.gii"
+          sha256: 2a42c69cd906397bc115749511a05d796867dd67dc2bc092147c1d93527c2da6
+        - filename: "S1200.L.very_inflated_MSMAll.32k_fs_LR.surf.gii"
+          sha256: 5de464951cb1ef58ddff7827d0f5de60eda44f80cf5abe11b2f8793bec4e8ea8
+        - filename: "S1200.R.inflated_MSMAll.32k_fs_LR.surf.gii"
+          sha256: 6b8a833e32e6a30e40921b0c043a46c4b322ca84b34c8ea038637a0d7e1704dd
+        - filename: "S1200.R.midthickness_MSMAll.32k_fs_LR.surf.gii"
+          sha256: 1673ebc509182061ba9da0a5e74477faa79fbaf89804d97f3b4f06aea501b06c
+        - filename: "S1200.R.very_inflated_MSMAll.32k_fs_LR.surf.gii"
+          sha256: d6ca3df04b2eed3dbb73c8b5b55ca66670fe9d993daad449448b53fe8a9e1ffd
   - key: hcpmmp1
     kind: atlas
     name: "HCP-MMP 1.0 (Glasser 2016)"
@@ -32,7 +43,7 @@ sources:
       name: "WU-Minn HCP Open Access Data Use Terms"
       url: https://www.humanconnectome.org/study/hcp-young-adult/document/wu-minn-hcp-consortium-open-access-data-use-terms
       local_use: true
-      copy_between_own_machines: null
+      copy_between_own_machines: true
       redistribute: true
       attribution: "Acknowledge WU-Minn HCP data; cite Glasser 2016"
       audited: 2026-11-16
@@ -43,8 +54,8 @@ sources:
       mode: manual
       instructions_url: https://balsa.wustl.edu/study/show/RVVG
       filename: "Q1-Q6_RelatedValidation210.CorticalAreas_dil_Final_Final_Areas_Group_Colors.32k_fs_LR.dlabel.nii"
-      sha256: null
-  # Several files: leave sha256 null until the manifest supports a file list (docs/DATA.md).
+      sha256: f3315dd22c10c64234a38dde923db05fafa2c137b3874bec9e49fee85edce9a6
+  # Several files or a folder: enumerate each required file before recording checksums.
   - key: fsaverage
     kind: surface
     name: "FreeSurfer fsaverage surfaces"
@@ -66,7 +77,7 @@ sources:
       instructions_url: https://surfer.nmr.mgh.harvard.edu/fswiki/DownloadAndInstall
       filename: "subjects/fsaverage"
       sha256: null
-  # Several files: leave sha256 null until the manifest supports a file list (docs/DATA.md).
+  # Several files or a folder: enumerate each required file before recording checksums.
   - key: dk
     kind: atlas
     name: "Desikan-Killiany (FreeSurfer aparc)"
@@ -88,7 +99,7 @@ sources:
       instructions_url: https://surfer.nmr.mgh.harvard.edu/fswiki/DownloadAndInstall
       filename: "subjects/fsaverage/label/lh.aparc.annot"
       sha256: null
-  # Several files: leave sha256 null until the manifest supports a file list (docs/DATA.md).
+  # Several files or a folder: enumerate each required file before recording checksums.
   - key: dkt
     kind: atlas
     name: "Desikan-Killiany-Tourville DKT40 (FreeSurfer)"
@@ -110,7 +121,7 @@ sources:
       instructions_url: https://surfer.nmr.mgh.harvard.edu/fswiki/DownloadAndInstall
       filename: "subjects/fsaverage/label/lh.aparc.DKTatlas.annot"
       sha256: null
-  # Several files: leave sha256 null until the manifest supports a file list (docs/DATA.md).
+  # Several files or a folder: enumerate each required file before recording checksums.
   - key: aseg-fsaverage
     kind: atlas
     name: "FreeSurfer aseg subcortical segmentation (fsaverage)"
@@ -132,7 +143,7 @@ sources:
       instructions_url: https://surfer.nmr.mgh.harvard.edu/fswiki/DownloadAndInstall
       filename: "subjects/fsaverage/mri/aseg.mgz"
       sha256: null
-  # Several files: leave sha256 null until the manifest supports a file list (docs/DATA.md).
+  # Several files or a folder: enumerate each required file before recording checksums.
   - key: brodmann-fs-ba
     kind: atlas
     name: "FreeSurfer Brodmann area labels (BA_exvivo, partial coverage)"
@@ -244,7 +255,7 @@ sources:
   - key: schaefer2018
     kind: atlas
     name: "Schaefer 2018 Local-Global parcellation"
-    version: "unversioned"
+    version: "CBIG commit eca7bc9f63d732834f74b44beac30af360608347"
     space: "fsLR-32k"
     license:
       name: "MIT"
@@ -259,8 +270,19 @@ sources:
       doi: "10.1093/cercor/bhx179"
     acquisition:
       mode: fetch
-      url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_400Parcels_17Networks_order.dlabel.nii
-      sha256: null
+      files:
+        - filename: "Schaefer2018_100Parcels_17Networks_order.dlabel.nii"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_100Parcels_17Networks_order.dlabel.nii
+          sha256: ab6df420aff6875f0b0a5ad7ce1acbb93fda862ccceac8afcf7c926a0c664f6a
+        - filename: "Schaefer2018_100Parcels_7Networks_order.dlabel.nii"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_100Parcels_7Networks_order.dlabel.nii
+          sha256: 8b25c527d3d507bdc2d74c6cca57ceca9edc2eb210cbc980a7238db42ed1cae6
+        - filename: "Schaefer2018_400Parcels_17Networks_order.dlabel.nii"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_400Parcels_17Networks_order.dlabel.nii
+          sha256: 0a5c9eb5e408f1570eae3a846c9e5bb664378b0fa5b96b889b8200d15497f78c
+        - filename: "Schaefer2018_400Parcels_7Networks_order.dlabel.nii"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_400Parcels_7Networks_order.dlabel.nii
+          sha256: a567348a2ac3fb344eead6ae1768f889ebb98327985db67b9493476cd3d390d0
   - key: tians4
     kind: atlas
     name: "Melbourne Subcortex Atlas (Tian 2020), scale IV"

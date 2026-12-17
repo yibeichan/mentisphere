@@ -85,7 +85,7 @@ Each region should include:
 
 Brainnetome is not in the current plan.
 
-Atlas sources are listed in `pipeline/sources.yaml`. A source will be built only after its license is audited, local use is allowed and a checksum is recorded. Atlas files and built meshes will stay in a local data folder outside git (`$MENTI_DATA`). See [DATA.md](DATA.md).
+Atlas sources are listed in `pipeline/sources.yaml`. A source is built only after its license is audited, local use is allowed and a checksum is recorded. Source files and built meshes stay in local folders outside git (`$MENTI_DATA` for the built data). See [DATA.md](DATA.md).
 
 ## Milestones
 
@@ -168,7 +168,7 @@ Acceptance criteria:
 Milestones 3 to 6 are replaced by this order of work:
 
 1. License-gated source manifest, data guard and docs.
-2. Pipeline: fsLR surfaces plus Schaefer 2018, HCP-MMP 1.0 and DKT label arrays. The HCP files need a manual download under the HCP data use terms.
+2. Pipeline: fsLR surfaces plus Schaefer 2018 and HCP-MMP 1.0 label arrays (built by `build-fslr`; the HCP files need a manual download under the HCP data use terms). DKT label arrays are not built yet: the manifest lists DKT on fsaverage only.
 3. Frontend: a synthetic demo dataset for clones without data, the real surface, an atlas switch and view state in the URL. The 12 proxy regions are removed.
 4. `menti resolve / at / show / serve`, a region catalog with stable IDs such as `hcpmmp1:L_46`, and a first batch of cited aliases (dlPFC, TPJ, and others). Each alias has a citation. Ambiguous terms map to several candidates.
 5. Subcortex: Tian S4, Harvard-Oxford subcortical and FreeSurfer aseg meshes.

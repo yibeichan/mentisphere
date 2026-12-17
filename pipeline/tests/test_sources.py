@@ -10,6 +10,8 @@ from mentisphere_pipeline.sources import (
     SourceError,
     assert_buildable,
     load_sources,
+    missing_conditions,
+    source_files,
 )
 
 SHA = "a" * 64
@@ -221,6 +223,42 @@ def test_audited_manual_source_with_sha256_buildable(tmp_path):
     assert_buildable(src)
 
 
+def test_manual_file_set_requires_and_checks_every_sha256(tmp_path):
+    acq = f"""
+    mode: manual
+    instructions_url: https://example.org/how
+    files:
+      - filename: data/left.bin
+        sha256: {SHA}
+      - filename: data/right.bin
+        sha256: null"""
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=acq)))
+    with pytest.raises(NotBuildable, match="data/right.bin"):
+        assert_buildable(src)
+
+    complete = acq.replace("sha256: null", f"sha256: {SHA}")
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=complete)))
+    assert_buildable(src)
+
+
+def test_manual_file_set_rejects_duplicate_and_unsafe_paths(tmp_path):
+    acq = f"""
+    mode: manual
+    instructions_url: https://example.org/how
+    files:
+      - filename: data/left.bin
+        sha256: {SHA}
+      - filename: data/right.bin
+        sha256: {SHA}"""
+    duplicate = acq.replace("data/right.bin", "data/left.bin")
+    with pytest.raises(SourceError, match="repeat a filename"):
+        load_sources(write(tmp_path, source_yaml(acquisition=duplicate)))
+
+    unsafe = acq.replace("data/right.bin", "../right.bin")
+    with pytest.raises(SourceError, match="filename"):
+        load_sources(write(tmp_path, source_yaml(acquisition=unsafe)))
+
+
 def test_fully_audited_source_buildable(tmp_path):
     (src,) = load_sources(write(tmp_path, source_yaml()))
     assert_buildable(src)
@@ -231,9 +269,67 @@ def test_repo_manifest_loads():
     assert [s.key for s in sources] == REPO_KEYS
 
 
-def test_repo_manifest_nothing_buildable_yet():
+def test_repo_manifest_buildable_sources():
     sources = load_sources(Path(__file__).parents[1] / "sources.yaml")
-    assert all(s.acquisition.sha256 is None for s in sources)
+    ready = {s.key for s in sources if not missing_conditions(s)}
+    assert ready == {"fslr-hcp-s1200", "hcpmmp1", "schaefer2018"}
+    schaefer = next(s for s in sources if s.key == "schaefer2018")
+    assert len(source_files(schaefer)) == 4
+    for item in source_files(schaefer):
+        assert "/master/" not in item.url and "eca7bc9f63d732834f74b44beac30af360608347" in item.url
+
+
+FETCH_FILES = f"""
+    mode: fetch
+    files:
+      - filename: data/a.bin
+        url: https://example.org/a.bin
+        sha256: {SHA}
+      - filename: b.bin
+        url: https://example.org/b.bin
+        sha256: null"""
+
+
+def test_fetch_file_set_requires_and_checks_every_sha256(tmp_path):
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=FETCH_FILES)))
+    with pytest.raises(NotBuildable, match="b.bin") as info:
+        assert_buildable(src)
+    assert "a.bin" not in str(info.value)
+    complete = FETCH_FILES.replace("sha256: null", f"sha256: {SHA}")
+    (src,) = load_sources(write(tmp_path, source_yaml(acquisition=complete)))
+    assert_buildable(src)
+    assert [(f.filename, f.url) for f in source_files(src)] == [
+        ("data/a.bin", "https://example.org/a.bin"), ("b.bin", "https://example.org/b.bin")]
+
+
+@pytest.mark.parametrize(
+    "old,new,match",
+    [
+        ("filename: b.bin", "filename: data/a.bin", "repeat a filename"),
+        ("filename: b.bin", 'filename: "../b.bin"', "filename"),
+        ("url: https://example.org/b.bin", "url: http://example.org/b.bin", "url"),
+        ("    files:", f"    url: https://example.org/x\n    sha256: {SHA}\n    files:", "not both"),
+        ("    files:", "    sha256: null\n    files:", "not both"),
+        ("        url: https://example.org/b.bin\n", "", "url"),
+    ],
+)
+def test_fetch_file_set_rejects_bad_entries(tmp_path, old, new, match):
+    assert old in FETCH_FILES
+    with pytest.raises(SourceError, match=match):
+        load_sources(write(tmp_path, source_yaml(acquisition=FETCH_FILES.replace(old, new, 1))))
+
+
+def test_fetch_needs_url_and_sha256_or_files(tmp_path):
+    with pytest.raises(SourceError, match="url and sha256"):
+        load_sources(write(tmp_path, source_yaml(acquisition="\n    mode: fetch")))
+    with pytest.raises(SourceError, match="at least one"):
+        load_sources(write(tmp_path, source_yaml(acquisition="\n    mode: fetch\n    files: []")))
+
+
+def test_single_fetch_file_name_comes_from_the_url(tmp_path):
+    (src,) = load_sources(write(tmp_path, source_yaml()))
+    (item,) = source_files(src)
+    assert (item.filename, item.sha256) == ("file.nii.gz", SHA)
 
 
 def test_cli_exit_codes(tmp_path, capsys):
