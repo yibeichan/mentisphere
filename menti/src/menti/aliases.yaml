@@ -5,7 +5,8 @@
 # corresponds to the listed areas or names them as the term's areas; every citation gives the
 # page and the supporting text. A term maps to the areas in both hemispheres.
 # The retrosplenial terms also cite Sulpizio et al. (2020) and Rolls et al. (2024) for the
-# scene-selective region; a citation that relies on several sources joins them with " | ".
+# scene-selective region; a citation that relies on several sources joins them with " | ",
+# so a quote never contains " | ".
 #
 # Entry format:
 #   - term: "<name people use>"

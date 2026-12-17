@@ -47,9 +47,10 @@ SOURCES = (
     "Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for "
     "spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047",
 )
-SEGMENT = re.compile(r"(?P<source>.+?), p\. (?P<page>\d+[^\u201c]*): \u201c(?P<quote>[^\u201d]+)\u201d")
-# Area names a source spells differently from the HCP-MMP label.
-SPELLINGS = {"ProS": ("ProS", "Pros")}  # Sulpizio et al. (2020) write "Pros"
+PAGE = r"\d+(?:-\d+)?(?: \(Table \d+\))?"
+SEGMENT = re.compile(rf"(?P<source>.+?), p\. (?P<page>{PAGE}(?:[;,] {PAGE})*): \u201c(?P<quote>[^\u201d]+)\u201d")
+# Area names a source spells differently from the HCP-MMP label, keyed by the start of the source.
+SPELLINGS = {("Sulpizio V et al. (2020)", "ProS"): ("ProS", "Pros")}
 
 
 def _segments(citation):
@@ -67,12 +68,18 @@ def test_every_citation_gives_source_page_and_quote(shipped):
 
 
 def test_every_area_is_named_in_its_quote(shipped):
-    """Catches an id that points at the wrong area in both hemispheres: some quote must name each area."""
+    """Catches an id that points at the wrong area in both hemispheres: some source's quote must name each area."""
+    def names(source, area):
+        for (prefix, label), spellings in SPELLINGS.items():
+            if label == area and source.startswith(prefix):
+                return spellings
+        return (area,)
+
     for a in shipped:
-        quotes = " ".join(m["quote"] for m in _segments(a.citation))
+        segments = _segments(a.citation)
         for area in {rid.split("_", 1)[1] for rid in a.ids}:
-            assert any(re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])", quotes)
-                       for name in SPELLINGS.get(area, (area,))), (
+            assert any(re.search(rf"(?<![A-Za-z0-9-]){re.escape(name)}(?![A-Za-z0-9-])", m["quote"])
+                       for m in segments for name in names(m["source"], area)), (
                 f"{a.term!r}: area {area} is not named in the quoted text")
 
 
