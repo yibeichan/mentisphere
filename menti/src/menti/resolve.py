@@ -6,7 +6,9 @@ tier. Every match in every tier is returned; the caller picks, never this code.
 
 exact   casefolded equality with a region's id, label or name, or with the
         label or name without its hemisphere part ("V1" for label "L_V1" or
-        name "V1 (L)"), which matches the area in both hemispheres
+        name "V1 (L)"), which matches every region of that name, in each
+        hemisphere and each atlas that has one. A region matched exactly that
+        an alias also names keeps that alias's citation.
 alias   casefolded equality with an alias term (citation attached)
 fuzzy   term appears as a whole token inside the label or name (score 0.95), or
         difflib ratio >= FUZZY_THRESHOLD. A fuzzy match is dropped when its digit
@@ -54,11 +56,11 @@ def _bare_forms(region: dict[str, Any]) -> list[str]:
     out = []
     label, name = str(region["label"]), str(region["name"])
     for prefix in HEMI_PREFIXES[hemi]:
-        if label.startswith(prefix) and len(label) > len(prefix):
+        if label.startswith(prefix):
             out.append(label[len(prefix):])
             break
     suffix = f" ({hemi})"
-    if name.endswith(suffix) and len(name) > len(suffix):
+    if name.endswith(suffix):
         out.append(name[:-len(suffix)])
     return out
 
@@ -94,6 +96,8 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
 
     def offer(cand: dict[str, Any]) -> None:
         cur = found.get(cand["id"])
+        if cur is not None and cand["alias_citation"] and not cur["alias_citation"]:
+            cur["alias_citation"] = cand["alias_citation"]
         if cur is None or (TIERS[cand["match_type"]], -cand["score"]) < (
                 TIERS[cur["match_type"]], -cur["score"]):
             found[cand["id"]] = cand
