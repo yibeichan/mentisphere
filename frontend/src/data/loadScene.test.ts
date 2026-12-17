@@ -104,8 +104,8 @@ describe('loadScene', () => {
     expect(Array.from(left.labels)).toEqual([1, 2, 1, 0])
     expect(Array.from(right.labels)).toEqual([9, 9, 0, 9])
     expect(left.colorAttribute.count).toBe(4)
-    // Border vertices are computed from the triangles (0,1,2) and (2,1,3); an unlabeled vertex is never one.
-    expect(Array.from(left.border)).toEqual([1, 1, 1, 0])
+    // Border vertices are computed from the triangles (0,1,2) and (2,1,3): the larger label marks an edge between parcels, a parcel marks an edge to unlabeled, and an unlabeled vertex is never marked.
+    expect(Array.from(left.border)).toEqual([0, 1, 1, 0])
     expect(Array.from(right.border)).toEqual([1, 1, 0, 1])
   })
 
@@ -313,5 +313,29 @@ describe('surfaceAvailable', () => {
     await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
     serveHead(both)
     await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+  })
+})
+
+describe('surfaceAvailable with a transient server error', () => {
+  afterEach(() => resetSurfaceProbes())
+
+  it('does not keep a 5xx answer, and keeps a 404 and 410', async () => {
+    let status = 503
+    const fetchMock = vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'text/plain' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    status = 200
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+
+    resetSurfaceProbes()
+    for (const missing of [404, 410]) {
+      status = missing
+      fetchMock.mockClear()
+      await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+      status = 200
+      await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      resetSurfaceProbes()
+    }
   })
 })

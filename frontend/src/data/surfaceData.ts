@@ -220,16 +220,19 @@ function linearRgb(hex: string): [number, number, number] {
 }
 
 /** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
-export const BORDER_SHADE = 0.4
+export const BORDER_SHADE = 0.55
 
 /**
- * Marks the vertices on a parcel border: 1 where a triangle containing the vertex has another vertex
- * with a different label, else 0. An unlabeled vertex (0) is never marked, so the medial wall gets no
- * band of its own, while the labeled side of a parcel-to-unlabeled edge is. `triangles` holds three
- * vertex indices per triangle. Runs once per hemisphere when the surface is built.
+ * Marks the vertices on a parcel border, one side of each edge so the line stays thin. A labeled
+ * vertex is marked (1) when a triangle containing it has a vertex with another label and that label
+ * is 0 (unlabeled) or smaller than its own: between two parcels only the vertex with the larger label
+ * index is marked. An unlabeled vertex is never marked, so the medial wall gets no band of its own,
+ * while the labeled side of a parcel-to-unlabeled edge is. `triangles` holds three vertex indices
+ * per triangle. Runs once per hemisphere when the surface is built.
  */
 export function borderVertices(labels: Int32Array, triangles: ArrayLike<number>): Uint8Array {
   const border = new Uint8Array(labels.length)
+  const marks = (l: number, m: number, n: number) => l !== 0 && (m !== l && (m === 0 || m < l) || n !== l && (n === 0 || n < l))
   for (let t = 0; t + 2 < triangles.length; t += 3) {
     const a = triangles[t]
     const b = triangles[t + 1]
@@ -238,9 +241,9 @@ export function borderVertices(labels: Int32Array, triangles: ArrayLike<number>)
     const lb = labels[b]
     const lc = labels[c]
     if (la === lb && lb === lc) continue
-    if (la !== 0 && (la !== lb || la !== lc)) border[a] = 1
-    if (lb !== 0 && (lb !== la || lb !== lc)) border[b] = 1
-    if (lc !== 0 && (lc !== la || lc !== lb)) border[c] = 1
+    if (marks(la, lb, lc)) border[a] = 1
+    if (marks(lb, la, lc)) border[b] = 1
+    if (marks(lc, la, lb)) border[c] = 1
   }
   return border
 }
@@ -271,10 +274,18 @@ export function paintLabels(
 }
 
 /**
- * Writes `out` from `base`, keeping the selected labels at full color and fading the rest.
+ * Writes `out` from `base`, keeping the selected labels at full color and fading the rest. Selected
+ * vertices take their color from `plain` (the parcel colors without border shading, default `base`),
+ * so a selected parcel is drawn without a border; unselected vertices keep their border shade.
  * With no selection the base colors are copied unchanged. Runs in place on a typed array.
  */
-export function applyHighlight(base: Float32Array, labels: Int32Array, selected: ReadonlySet<number>, out: Float32Array): void {
+export function applyHighlight(
+  base: Float32Array,
+  labels: Int32Array,
+  selected: ReadonlySet<number>,
+  out: Float32Array,
+  plain: Float32Array = base,
+): void {
   if (selected.size === 0) {
     out.set(base)
     return
@@ -284,9 +295,9 @@ export function applyHighlight(base: Float32Array, labels: Int32Array, selected:
   for (let i = 0; i < labels.length; i++) {
     const j = i * 3
     if (selected.has(labels[i])) {
-      out[j] = base[j]
-      out[j + 1] = base[j + 1]
-      out[j + 2] = base[j + 2]
+      out[j] = plain[j]
+      out[j + 1] = plain[j + 1]
+      out[j + 2] = plain[j + 2]
     } else {
       out[j] = base[j] * keep + dim[0] * DIM_MIX
       out[j + 1] = base[j + 1] * keep + dim[1] * DIM_MIX

@@ -234,10 +234,16 @@ describe('borderVertices', () => {
   const grid = [0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5]
   const marked = (border: Uint8Array) => Array.from(border.keys()).filter((i) => border[i] === 1)
 
-  it('marks every vertex of a triangle that has more than one label, and no other', () => {
+it('marks only the larger-label side of an edge between two parcels', () => {
     // Parcel 1 on the left (vertices 0, 1, 3, 4), parcel 2 on the right (2, 5).
     const border = borderVertices(Int32Array.from([1, 1, 2, 1, 1, 2]), grid)
-    expect(marked(border)).toEqual([1, 2, 4, 5])
+    expect(marked(border)).toEqual([2, 5])
+  })
+
+  it('is one-sided whichever way the labels are numbered', () => {
+    // Same cut with the numbers swapped: now the left parcel has the larger label and gets the mark.
+    const border = borderVertices(Int32Array.from([2, 2, 1, 2, 2, 1]), grid)
+    expect(marked(border)).toEqual([1, 4])
   })
 
   it('marks nothing on a surface with one label', () => {
@@ -253,11 +259,10 @@ describe('borderVertices', () => {
     expect(marked(borderVertices(Int32Array.from([0, 0, 0, 0, 0, 0]), grid))).toEqual([])
   })
 
-  it('marks a vertex when only one of its triangles has another label', () => {
-    // Only vertex 2 differs. Its triangles (1, 4, 2) and (2, 4, 5) mark vertices 1, 4 and 5 too;
-    // vertices 0 and 3 share no triangle with vertex 2 and stay unmarked.
+  it('marks a vertex when only one of its triangles has a smaller neighboring label', () => {
+    // Only vertex 2 differs, with the larger label: it is the only mark.
     const border = borderVertices(Int32Array.from([1, 1, 2, 1, 1, 1]), grid)
-    expect(marked(border)).toEqual([1, 2, 4, 5])
+    expect(marked(border)).toEqual([2])
   })
 
   it('ignores a trailing partial triangle and handles an empty index list', () => {
@@ -299,12 +304,29 @@ describe('border shading', () => {
     expect(() => paintLabels(labels, table, undefined, new Uint8Array(3))).toThrow(DataError)
   })
 
-  it('keeps a selected parcel\'s border vertices at their border color and fades unselected ones', () => {
+  it('draws a selected parcel from the unshaded colors and fades the others', () => {
+    const plain = paintLabels(labels, table)
     const base = paintLabels(labels, table, undefined, border)
     const out = new Float32Array(base.length)
-    applyHighlight(base, labels, new Set([1]), out)
-    expect(rgbAt(out, 1)).toEqual(rgbAt(base, 1))
+    applyHighlight(base, labels, new Set([1]), out, plain)
+    // Vertex 1 is a border vertex of the selected parcel: it shows the parcel color, not the border shade.
+    expect(rgbAt(out, 1)).toEqual(rgbAt(plain, 1))
+    expect(rgbAt(out, 1)).not.toEqual(rgbAt(base, 1))
+    expect(rgbAt(out, 0)).toEqual(rgbAt(plain, 0))
+    // Unselected vertices fade, so the selection stays distinct from them.
     expect(rgbAt(out, 2)).not.toEqual(rgbAt(base, 2))
-    expect(rgbAt(out, 1)).not.toEqual(rgbAt(out, 0))
+    expect(rgbAt(out, 2)).not.toEqual(rgbAt(out, 1))
+    expect(rgbAt(out, 3)).not.toEqual(rgbAt(out, 1))
+  })
+
+  it('keeps the border shade of unselected parcels under the fade', () => {
+    const plain = paintLabels(labels, table)
+    const base = paintLabels(labels, table, undefined, border)
+    const fadedPlain = new Float32Array(base.length)
+    const faded = new Float32Array(base.length)
+    applyHighlight(plain, labels, new Set([1]), fadedPlain, plain)
+    applyHighlight(base, labels, new Set([1]), faded, plain)
+    // Vertex 2 (label 2, border) is darker than the same vertex faded without a border.
+    expect(faded[6]).toBeLessThan(fadedPlain[6])
   })
 })

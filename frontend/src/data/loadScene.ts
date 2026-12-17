@@ -28,7 +28,10 @@ export interface HemiScene {
   hemi: Hemi
   geometry: BufferGeometry
   labels: Int32Array
+  /** Per-vertex colors with border vertices shaded. */
   baseColors: Float32Array
+  /** The same colors without border shading, used for selected parcels. */
+  plainColors: Float32Array
   colorAttribute: BufferAttribute
   bounds: Sphere
   /** 1 for the vertices on a parcel border, computed once when the surface is built. */
@@ -177,10 +180,11 @@ async function loadHemi(atlas: CatalogAtlas, surface: Surface, hemi: Hemi, table
   const labels = parseLabels(labelBytes, nVertices, hemi, table)
   const border = borderVertices(labels, (geometry.index as BufferAttribute).array)
   const baseColors = paintLabels(labels, table, undefined, border)
+  const plainColors = paintLabels(labels, table)
   const colorAttribute = new BufferAttribute(new Float32Array(baseColors), 3)
   geometry.setAttribute('color', colorAttribute)
   geometry.computeBoundingSphere()
-  return { hemi, geometry, labels, baseColors, colorAttribute, bounds: geometry.boundingSphere as Sphere, border }
+  return { hemi, geometry, labels, baseColors, plainColors, colorAttribute, bounds: geometry.boundingSphere as Sphere, border }
 }
 
 export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {
@@ -204,7 +208,9 @@ const probes = new Map<string, Promise<boolean>>()
  * Whether the data folder serves both hemispheres' meshes of a surface for a template. The catalog
  * does not list surfaces, so this asks for the two files with HEAD requests (a dev server that
  * answers an unknown path with its HTML page counts as not serving it). The answer is kept per
- * template and surface; a failed request is not kept, so a later call asks again.
+ * template and surface only when every answer is definitive (served, 404 or 410, or an HTML page); a
+ * network failure or another status, such as a 5xx from a proxy, counts as unavailable for now and
+ * is not kept, so a later call asks again.
  */
 export function surfaceAvailable(template: string, surface: Surface): Promise<boolean> {
   const key = `${template}|${surface}`
@@ -213,7 +219,10 @@ export function surfaceAvailable(template: string, surface: Surface): Promise<bo
   const probe = Promise.all(
     HEMIS.map(async (hemi) => {
       const response = await fetch(`${DATA_ROOT}surfaces/${template}/${hemi}.${surface}.glb`, { method: 'HEAD', cache: 'no-cache' })
-      return response.ok && !(response.headers.get('content-type') ?? '').includes('text/html')
+      if ((response.headers.get('content-type') ?? '').includes('text/html')) return false
+      if (response.ok) return true
+      if (response.status === 404 || response.status === 410) return false
+      throw new Error(`HTTP ${response.status}`)
     }),
   ).then(
     (found) => found.every(Boolean),
@@ -226,7 +235,7 @@ export function surfaceAvailable(template: string, surface: Surface): Promise<bo
   return probe
 }
 
-/** Forgets the kept answers of surfaceAvailable (tests, or a data folder that changed). */
+/** Forgets the kept answers of surfaceAvailable. Only tests call it: after a data folder is rebuilt the page must be reloaded. */
 export function resetSurfaceProbes(): void {
   probes.clear()
 }

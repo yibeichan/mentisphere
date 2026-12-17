@@ -19,7 +19,7 @@ interface HemiMeshProps {
 function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
   // Colors are rewritten in place in the geometry's own array; no geometry is rebuilt.
   useEffect(() => {
-    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array)
+    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array, data.plainColors)
     data.colorAttribute.needsUpdate = true
   }, [data, selected])
 

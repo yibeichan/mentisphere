@@ -6,7 +6,7 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 
 ## What Works Today
 
-- Both hemispheres of a data folder's surface, colored by the selected atlas, with an atlas switch and midthickness/inflated surfaces.
+- Both hemispheres of a data folder's surface, colored by the selected atlas, with an atlas switch and midthickness, inflated and very inflated surfaces.
 - Click or search to select a region; the side panel shows its id, name, atlas, hemisphere, license and citation.
 - Hemisphere and view controls (lateral, medial, top, bottom, front, back); atlas, selection, surface, hemisphere and view are in the URL, so a link reopens the same view ([docs/URL_STATE.md](docs/URL_STATE.md)).
 - A banner for synthetic demo data, and an error instead of wrong colors when the data is inconsistent.
