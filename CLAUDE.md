@@ -44,7 +44,7 @@ python -m pytest -v         # Run tests with verbose output
 - **Zustand** for state management
 - **TailwindCSS** for styling
 - Components in `frontend/src/components/`:
-  - `BrainViewer/`: surface meshes colored by atlas labels, camera, click picking
+  - `BrainViewer/`: surface meshes colored by atlas labels (parcel borders darkened), camera, click picking
   - `Controls/`: atlas, surface, hemisphere and view controls, data banners, the no-data page, URL notice
   - `InfoPanel/`: id, name, atlas, hemisphere, license and citation of the selected region
   - `SearchBar/`: name search over the regions of the drawn atlas (from `catalog.json`)

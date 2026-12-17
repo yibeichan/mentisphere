@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadScene, loadIndex, DataUnavailable, fetchJson } from './loadScene'
+import { loadScene, loadIndex, DataUnavailable, fetchJson, surfaceAvailable, resetSurfaceProbes } from './loadScene'
 import { DataError, type Catalog, type CatalogAtlas } from './surfaceData'
 
 /** A one-quad surface (4 vertices, 2 triangles) as binary glTF, vertex i at x = x0 + i. */
@@ -104,6 +104,9 @@ describe('loadScene', () => {
     expect(Array.from(left.labels)).toEqual([1, 2, 1, 0])
     expect(Array.from(right.labels)).toEqual([9, 9, 0, 9])
     expect(left.colorAttribute.count).toBe(4)
+    // Border vertices are computed from the triangles (0,1,2) and (2,1,3): the larger label marks an edge between parcels, a parcel marks an edge to unlabeled, and an unlabeled vertex is never marked.
+    expect(Array.from(left.border)).toEqual([0, 1, 1, 0])
+    expect(Array.from(right.border)).toEqual([1, 1, 0, 1])
   })
 
   it('refuses when the right labels file is the left one (wrong hemisphere)', async () => {
@@ -262,5 +265,86 @@ describe('fetchJson', () => {
     await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataUnavailable)
     serve({})
     await expect(fetchJson('catalog.json')).rejects.toBeInstanceOf(DataUnavailable)
+  })
+})
+
+describe('surfaceAvailable', () => {
+  afterEach(() => resetSurfaceProbes())
+
+  /** Answers HEAD requests for the listed paths with 200 and every other path with the given status and type. */
+  function serveHead(present: string[], fallback: { status: number; type: string } = { status: 404, type: 'text/plain' }) {
+    const calls: Array<{ url: string; method: string | undefined }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), method: init?.method })
+        if (present.includes(String(url))) return new Response(null, { status: 200, headers: { 'Content-Type': 'model/gltf-binary' } })
+        return new Response(null, { status: fallback.status, headers: { 'Content-Type': fallback.type } })
+      }),
+    )
+    return calls
+  }
+
+  const both = ['/data/surfaces/demo-surf/L.veryinflated.glb', '/data/surfaces/demo-surf/R.veryinflated.glb']
+
+  it('is true when both hemispheres of the surface are served, asking with HEAD', async () => {
+    const calls = serveHead(both)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+    expect(calls.map((c) => c.method)).toEqual(['HEAD', 'HEAD'])
+  })
+
+  it('is false when one hemisphere is missing', async () => {
+    serveHead([both[0]])
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+  })
+
+  it('is false when the server answers with an HTML page', async () => {
+    serveHead([], { status: 200, type: 'text/html; charset=utf-8' })
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+  })
+
+  it('keeps an answer per template and surface, and asks again after a network failure', async () => {
+    const calls = serveHead(both)
+    await surfaceAvailable('demo-surf', 'veryinflated')
+    await surfaceAvailable('demo-surf', 'veryinflated')
+    expect(calls).toHaveLength(2)
+    resetSurfaceProbes()
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    serveHead(both)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+  })
+})
+
+describe('surfaceAvailable with a transient server error', () => {
+  afterEach(() => resetSurfaceProbes())
+
+  it('does not keep a 5xx answer, and keeps a 404 and 410', async () => {
+    let status = 503
+    const fetchMock = vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'text/plain' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    status = 200
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+
+    resetSurfaceProbes()
+    for (const missing of [404, 410]) {
+      status = missing
+      fetchMock.mockClear()
+      await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+      status = 200
+      await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      resetSurfaceProbes()
+    }
+  })
+
+  it('does not keep a 5xx error page served as HTML', async () => {
+    let status = 502
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'text/html' } })))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(false)
+    status = 200
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'model/gltf-binary' } })))
+    await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
   })
 })

@@ -9,6 +9,7 @@ import {
   crossCheckCatalog,
   DataError,
   HEMIS,
+  borderVertices,
   paintLabels,
   parseCatalog,
   parseLabels,
@@ -27,9 +28,14 @@ export interface HemiScene {
   hemi: Hemi
   geometry: BufferGeometry
   labels: Int32Array
+  /** Per-vertex colors with border vertices shaded. */
   baseColors: Float32Array
+  /** The same colors without border shading, used for selected parcels. */
+  plainColors: Float32Array
   colorAttribute: BufferAttribute
   bounds: Sphere
+  /** 1 for the vertices on a parcel border, computed once when the surface is built. */
+  border: Uint8Array
 }
 
 export interface SurfaceScene {
@@ -172,11 +178,13 @@ async function loadHemi(atlas: CatalogAtlas, surface: Surface, hemi: Hemi, table
     checkHemisphereSide(hemi, sum / Math.max(1, nVertices), glbPath)
   }
   const labels = parseLabels(labelBytes, nVertices, hemi, table)
-  const baseColors = paintLabels(labels, table)
+  const border = borderVertices(labels, (geometry.index as BufferAttribute).array)
+  const baseColors = paintLabels(labels, table, undefined, border)
+  const plainColors = paintLabels(labels, table)
   const colorAttribute = new BufferAttribute(new Float32Array(baseColors), 3)
   geometry.setAttribute('color', colorAttribute)
   geometry.computeBoundingSphere()
-  return { hemi, geometry, labels, baseColors, colorAttribute, bounds: geometry.boundingSphere as Sphere }
+  return { hemi, geometry, labels, baseColors, plainColors, colorAttribute, bounds: geometry.boundingSphere as Sphere, border }
 }
 
 export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {
@@ -192,4 +200,43 @@ export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: 
 
 export function disposeScene(scene: SurfaceScene): void {
   for (const hemi of HEMIS) scene.hemis[hemi].geometry.dispose()
+}
+
+const probes = new Map<string, Promise<boolean>>()
+
+/**
+ * Whether the data folder serves both hemispheres' meshes of a surface for a template. The catalog
+ * does not list surfaces, so this asks for the two files with HEAD requests (a dev server that
+ * answers an unknown path with its HTML page counts as not serving it). The answer is kept per
+ * template and surface only when every answer is definitive (served, 404 or 410, or an HTML page); a
+ * network failure or another status, such as a 5xx from a proxy (HTML error page or not), counts as unavailable for now and
+ * is not kept, so a later call asks again.
+ */
+export function surfaceAvailable(template: string, surface: Surface): Promise<boolean> {
+  const key = `${template}|${surface}`
+  const known = probes.get(key)
+  if (known) return known
+  const probe = Promise.all(
+    HEMIS.map(async (hemi) => {
+      const response = await fetch(`${DATA_ROOT}surfaces/${template}/${hemi}.${surface}.glb`, { method: 'HEAD', cache: 'no-cache' })
+      // A served answer counts only if it is not an HTML page (an SPA fallback). Statuses other than
+      // 404 and 410, such as a 5xx error page or a 401, 403 or 405, are asked again next time.
+      if (response.ok) return !(response.headers.get('content-type') ?? '').includes('text/html')
+      if (response.status === 404 || response.status === 410) return false
+      throw new Error(`HTTP ${response.status}`)
+    }),
+  ).then(
+    (found) => found.every(Boolean),
+    () => {
+      probes.delete(key)
+      return false
+    },
+  )
+  probes.set(key, probe)
+  return probe
+}
+
+/** Forgets the kept answers of surfaceAvailable. Only tests call it: after a data folder is rebuilt the page must be reloaded. */
+export function resetSurfaceProbes(): void {
+  probes.clear()
 }

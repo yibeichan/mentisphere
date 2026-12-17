@@ -253,6 +253,32 @@ test('a surface the folder lacks is reported as missing, not as corrupt data', a
   await expect(page.getByRole('alert')).not.toContainText('rebuild')
 })
 
+test('the very inflated button is offered only when the folder has that surface', async ({ page }) => {
+  await page.goto(RIGHT)
+  await waitForSurface(page)
+  await expect(page.getByRole('button', { name: 'Inflated', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Very inflated' })).toHaveCount(0)
+})
+
+test('the very inflated button selects the surface and writes the URL', async ({ page }) => {
+  // The demo folder has no very inflated mesh: serve the inflated files under that name.
+  await page.route('**/data/surfaces/demo-surf/*.veryinflated.glb', async (route) => {
+    const url = new URL(route.request().url())
+    url.pathname = url.pathname.replace('veryinflated', 'inflated')
+    const response = await route.fetch({ url: url.toString() })
+    await route.fulfill({ response, body: route.request().method() === 'HEAD' ? undefined : await response.body() })
+  })
+  await page.goto(RIGHT)
+  await waitForSurface(page)
+  const button = page.getByRole('button', { name: 'Very inflated' })
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => new URL(page.url()).searchParams.get('surface')).toBe('veryinflated')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await waitForSurface(page)
+})
+
 test('midthickness meshes served for the wrong hemisphere are refused', async ({ page }) => {
   await page.route('**/data/surfaces/demo-surf/L.midthickness.glb', async (route) => {
     const response = await route.fetch({ url: new URL('/data/surfaces/demo-surf/R.midthickness.glb', page.url()).toString() })
