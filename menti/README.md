@@ -42,10 +42,18 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
-- An unlabeled vertex or voxel, or one beyond `--max-distance` (default 3 mm), gives status
+- An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
 - `--max-distance` and `--midline-margin` must be finite and at least 0.
+- Why 5 mm and 1 mm: gray-matter voxels of the MNI152 template lie a median of about 2.4 mm from the
+  fsLR group-average midthickness surface, because the averaged surface is smoother than the template's
+  cortex. Measured over every 1 mm voxel of the Harvard-Oxford subcortical atlas (thr50), 5 mm gives an
+  HCP-MMP label to 83% of cortex voxels (3 mm: 59%) and to under 2% of putamen, accumbens, ventricle
+  and brainstem voxels; thalamus and caudate voxels get none, since the surface nearest them is the
+  unlabeled medial wall. A 1 mm margin put 0.17% of cortex voxels within 2 mm of the midline in the
+  wrong hemisphere and none farther out. Every result reports its distance, so a borderline label is
+  visible.
 - A `--space` that matches no atlas (exact, case-sensitive match) is an error listing the
   available spaces. Atlases in other spaces are `skipped` when at least one atlas matches.
 - An atlas whose files are broken is reported with status `error` and a `reason`; the other

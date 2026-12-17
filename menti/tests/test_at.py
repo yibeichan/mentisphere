@@ -51,10 +51,10 @@ def test_unlabeled_vertex_reports_nearest_label_and_distance(demo):
 
 
 def test_beyond_max_distance_is_nearest_not_label(demo):
-    doc, r = at(demo, (-10, 0, 0))
+    doc, r = at(demo, (-12, 0, 0))  # nearest vertex 7 mm away
     assert r["demo"]["status"] == "nearest" and r["demo"]["in_range"] is False
     assert r["demo"]["nearest"] is None and r["demo"]["distance_mm"] is None  # capped at max distance
-    assert "beyond 3 mm" in r["demo"]["reason"]
+    assert "beyond 5 mm" in r["demo"]["reason"]
     assert r["demo-sub"]["status"] == "outside_volume"
     assert doc["no_label_in_range"] is True
 
@@ -165,6 +165,15 @@ def test_data_env_default_and_flag_override(demo, monkeypatch, tmp_path, capsys)
     assert main(["resolve", "L_1"]) == 0
     monkeypatch.setenv("MENTI_DATA", str(tmp_path / "nope"))
     assert main(["resolve", "L_1", "--data", str(demo)]) == 0
+
+
+def test_default_max_distance_is_5_mm(demo):
+    doc, r = at(demo, (-2, 0, 4))  # labeled vertex 4 mm away: in range by default, out of range at 3 mm
+    assert doc["query"]["max_distance_mm"] == 5.0
+    assert r["demo"]["status"] == "label" and r["demo"]["label"]["id"] == "demo:L_1"
+    assert r["demo"]["distance_mm"] == pytest.approx(4.0)
+    _, r3 = at(demo, (-2, 0, 4), max_distance=3.0)
+    assert r3["demo"]["status"] == "nearest" and r3["demo"]["in_range"] is False
 
 
 def test_labeled_vertex_beyond_max_distance_is_not_a_label(demo):
