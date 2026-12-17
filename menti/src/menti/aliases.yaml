@@ -1,9 +1,180 @@
 # SPDX-License-Identifier: Apache-2.0
 # Alias table: a term maps to candidate region ids, each entry with a citation.
-# The shipped table is empty. Real aliases need a cited source and approval.
+# Batch 1: HCP-MMP 1.0 terms from the atlas paper's Supplementary Neuroanatomical Results
+# (Glasser et al. 2016). An entry is included only where that text states that the term
+# corresponds to the listed areas or names them as the term's areas; every citation gives the
+# page and the supporting text. A term maps to the areas in both hemispheres.
 #
 # Entry format:
 #   - term: "<name people use>"
 #     ids: ["<atlas>:<label>", ...]
 #     citation: "<source of the term-to-region mapping>"
-aliases: []
+aliases:
+  - term: "primary visual cortex"
+    ids: ["hcpmmp1:L_V1", "hcpmmp1:R_V1"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 81 (Table 1): “V1 Primary Visual Cortex”"
+  - term: "MT+"
+    ids: ["hcpmmp1:L_MT", "hcpmmp1:L_MST", "hcpmmp1:L_V4t", "hcpmmp1:L_FST", "hcpmmp1:R_MT", "hcpmmp1:R_MST", "hcpmmp1:R_V4t", "hcpmmp1:R_FST"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 21: “The MT+ complex contains four areas encircling a central foveal confluence ... Areas MT and MST are both heavily myelinated, V4t is moderately myelinated, and FST is more lightly myelinated”"
+  - term: "MT+ complex"
+    ids: ["hcpmmp1:L_MT", "hcpmmp1:L_MST", "hcpmmp1:L_V4t", "hcpmmp1:L_FST", "hcpmmp1:R_MT", "hcpmmp1:R_MST", "hcpmmp1:R_V4t", "hcpmmp1:R_FST"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 21: “The MT+ complex contains four areas encircling a central foveal confluence ... Areas MT and MST are both heavily myelinated, V4t is moderately myelinated, and FST is more lightly myelinated”"
+  - term: "V5"
+    ids: ["hcpmmp1:L_MT", "hcpmmp1:R_MT"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 86 (Table 2): “MT (MT/V5)”"
+  - term: "fusiform face area"
+    ids: ["hcpmmp1:L_FFC", "hcpmmp1:R_FFC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 81 (Table 1); 86 (Table 2): “FFC Fusiform Face Complex; FFC (FFA)”"
+  - term: "FFA"
+    ids: ["hcpmmp1:L_FFC", "hcpmmp1:R_FFC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 81 (Table 1); 86 (Table 2): “FFC Fusiform Face Complex; FFC (FFA)”"
+  - term: "lateral occipital complex"
+    ids: ["hcpmmp1:L_LO1", "hcpmmp1:L_LO2", "hcpmmp1:R_LO1", "hcpmmp1:R_LO2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 86 (Table 2): “LO1 + LO2 (LOC)”"
+  - term: "LOC"
+    ids: ["hcpmmp1:L_LO1", "hcpmmp1:L_LO2", "hcpmmp1:R_LO1", "hcpmmp1:R_LO2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 86 (Table 2): “LO1 + LO2 (LOC)”"
+  - term: "primary motor cortex"
+    ids: ["hcpmmp1:L_4", "hcpmmp1:R_4"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 23: “Area 4 (M1, or primary motor cortex)”"
+  - term: "M1"
+    ids: ["hcpmmp1:L_4", "hcpmmp1:R_4"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 23: “Area 4 (M1, or primary motor cortex)”"
+  - term: "primary somatosensory cortex"
+    ids: ["hcpmmp1:L_3a", "hcpmmp1:L_3b", "hcpmmp1:L_1", "hcpmmp1:L_2", "hcpmmp1:R_3a", "hcpmmp1:R_3b", "hcpmmp1:R_1", "hcpmmp1:R_2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 24: “Primary somatosensory cortex (S1) includes areas 3a ... and 3b ... Areas 1 and 2 are also part of the S1 primary somatosensory complex.”"
+  - term: "S1"
+    ids: ["hcpmmp1:L_3a", "hcpmmp1:L_3b", "hcpmmp1:L_1", "hcpmmp1:L_2", "hcpmmp1:R_3a", "hcpmmp1:R_3b", "hcpmmp1:R_1", "hcpmmp1:R_2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 24: “Primary somatosensory cortex (S1) includes areas 3a ... and 3b ... Areas 1 and 2 are also part of the S1 primary somatosensory complex.”"
+  - term: "primary auditory cortex"
+    ids: ["hcpmmp1:L_A1", "hcpmmp1:R_A1"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 82 (Table 1): “A1 Primary Auditory Cortex”"
+  - term: "auditory core"
+    ids: ["hcpmmp1:L_A1", "hcpmmp1:R_A1"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 36: “A1 (or the auditory core)”"
+  - term: "auditory belt"
+    ids: ["hcpmmp1:L_MBelt", "hcpmmp1:L_LBelt", "hcpmmp1:R_MBelt", "hcpmmp1:R_LBelt"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 36: “We identify them as MBelt (medial belt), LBelt (lateral belt)”"
+  - term: "parabelt"
+    ids: ["hcpmmp1:L_PBelt", "hcpmmp1:R_PBelt"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 36: “We also identify PBelt as a lateral parabelt complex”"
+  - term: "auditory parabelt"
+    ids: ["hcpmmp1:L_PBelt", "hcpmmp1:R_PBelt"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 36: “We also identify PBelt as a lateral parabelt complex”"
+  - term: "early auditory cortex"
+    ids: ["hcpmmp1:L_A1", "hcpmmp1:L_LBelt", "hcpmmp1:L_MBelt", "hcpmmp1:L_PBelt", "hcpmmp1:L_RI", "hcpmmp1:R_A1", "hcpmmp1:R_LBelt", "hcpmmp1:R_MBelt", "hcpmmp1:R_PBelt", "hcpmmp1:R_RI"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 35: “The early auditory areas include A1, LBelt (Lateral Belt), MBelt (Medial Belt), PBelt (Para-Belt), and the retro-insular cortex (RI).”"
+  - term: "auditory association cortex"
+    ids: ["hcpmmp1:L_A4", "hcpmmp1:L_A5", "hcpmmp1:L_STSdp", "hcpmmp1:L_STSda", "hcpmmp1:L_STSvp", "hcpmmp1:L_STSva", "hcpmmp1:L_STGa", "hcpmmp1:L_TA2", "hcpmmp1:R_A4", "hcpmmp1:R_A5", "hcpmmp1:R_STSdp", "hcpmmp1:R_STSda", "hcpmmp1:R_STSvp", "hcpmmp1:R_STSva", "hcpmmp1:R_STGa", "hcpmmp1:R_TA2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 37: “This region includes eight areas that we identify as A4, A5, STSdp, STSda, STSvp, STSva, STGa, and TA2.”"
+  - term: "Broca's area"
+    ids: ["hcpmmp1:L_44", "hcpmmp1:L_45", "hcpmmp1:R_44", "hcpmmp1:R_45"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 73: “Areas 44, 45, and 47l are so named because of their substantial overlap with correspondingly named areas in previous studies ... Broca's area is commonly described as including Brodmann's areas 44 and 45”"
+  - term: "Broca area"
+    ids: ["hcpmmp1:L_44", "hcpmmp1:L_45", "hcpmmp1:R_44", "hcpmmp1:R_45"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 73: “Areas 44, 45, and 47l are so named because of their substantial overlap with correspondingly named areas in previous studies ... Broca's area is commonly described as including Brodmann's areas 44 and 45”"
+  - term: "inferior frontal cortex"
+    ids: ["hcpmmp1:L_44", "hcpmmp1:L_45", "hcpmmp1:L_IFJp", "hcpmmp1:L_IFJa", "hcpmmp1:L_IFSp", "hcpmmp1:L_IFSa", "hcpmmp1:L_47l", "hcpmmp1:L_p47r", "hcpmmp1:R_44", "hcpmmp1:R_45", "hcpmmp1:R_IFJp", "hcpmmp1:R_IFJa", "hcpmmp1:R_IFSp", "hcpmmp1:R_IFSa", "hcpmmp1:R_47l", "hcpmmp1:R_p47r"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 72-73: “We subdivided inferior frontal cortex into eight areas: 44, 45, IFJp, IFJa, IFSp, IFSa, 47l, and p47r”"
+  - term: "frontal eye field"
+    ids: ["hcpmmp1:L_FEF", "hcpmmp1:R_FEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 31: “the Frontal Eye Field (FEF) and the Premotor Eye Field (PEF)”"
+  - term: "frontal eye fields"
+    ids: ["hcpmmp1:L_FEF", "hcpmmp1:R_FEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 31: “the Frontal Eye Field (FEF) and the Premotor Eye Field (PEF)”"
+  - term: "premotor eye field"
+    ids: ["hcpmmp1:L_PEF", "hcpmmp1:R_PEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 31: “the Frontal Eye Field (FEF) and the Premotor Eye Field (PEF)”"
+  - term: "premotor cortex"
+    ids: ["hcpmmp1:L_6d", "hcpmmp1:L_6a", "hcpmmp1:L_FEF", "hcpmmp1:L_6v", "hcpmmp1:L_6r", "hcpmmp1:L_PEF", "hcpmmp1:L_55b", "hcpmmp1:R_6d", "hcpmmp1:R_6a", "hcpmmp1:R_FEF", "hcpmmp1:R_6v", "hcpmmp1:R_6r", "hcpmmp1:R_PEF", "hcpmmp1:R_55b"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “This section includes six areas that occupy what is typically called the premotor region anterior to area 4 ... Area 55b lies immediately anterior to area 4, splitting premotor cortex into superior and inferior subdivisions ... The superior premotor subdivisions include areas 6d, 6a, and the frontal eye field (FEF), whereas the inferior premotor subdivisions include 6v, 6r, and the premotor eye field (PEF).”"
+  - term: "superior premotor cortex"
+    ids: ["hcpmmp1:L_6d", "hcpmmp1:L_6a", "hcpmmp1:L_FEF", "hcpmmp1:R_6d", "hcpmmp1:R_6a", "hcpmmp1:R_FEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “The superior premotor subdivisions include areas 6d, 6a, and the frontal eye field (FEF)”"
+  - term: "inferior premotor cortex"
+    ids: ["hcpmmp1:L_6v", "hcpmmp1:L_6r", "hcpmmp1:L_PEF", "hcpmmp1:R_6v", "hcpmmp1:R_6r", "hcpmmp1:R_PEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 30: “the inferior premotor subdivisions include 6v, 6r, and the premotor eye field (PEF)”"
+  - term: "supplementary motor area"
+    ids: ["hcpmmp1:L_6mp", "hcpmmp1:L_6ma", "hcpmmp1:L_SCEF", "hcpmmp1:R_6mp", "hcpmmp1:R_6ma", "hcpmmp1:R_SCEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “The supplementary motor cortex was divided into three areas, 6mp, 6ma, and the supplementary and cingulate eye fields (SCEF).”"
+  - term: "supplementary motor cortex"
+    ids: ["hcpmmp1:L_6mp", "hcpmmp1:L_6ma", "hcpmmp1:L_SCEF", "hcpmmp1:R_6mp", "hcpmmp1:R_6ma", "hcpmmp1:R_SCEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “The supplementary motor cortex was divided into three areas, 6mp, 6ma, and the supplementary and cingulate eye fields (SCEF).”"
+  - term: "SMA"
+    ids: ["hcpmmp1:L_6mp", "hcpmmp1:L_6ma", "hcpmmp1:L_SCEF", "hcpmmp1:R_6mp", "hcpmmp1:R_6ma", "hcpmmp1:R_SCEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “The supplementary motor cortex was divided into three areas, 6mp, 6ma, and the supplementary and cingulate eye fields (SCEF).”"
+  - term: "supplementary eye field"
+    ids: ["hcpmmp1:L_SCEF", "hcpmmp1:R_SCEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “the supplementary and cingulate eye fields (SCEF)”"
+  - term: "supplementary and cingulate eye fields"
+    ids: ["hcpmmp1:L_SCEF", "hcpmmp1:R_SCEF"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “the supplementary and cingulate eye fields (SCEF)”"
+  - term: "cingulate motor cortex"
+    ids: ["hcpmmp1:L_24dd", "hcpmmp1:L_24dv", "hcpmmp1:R_24dd", "hcpmmp1:R_24dv"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “Areas 24dd and 24dv constitute most of the cingulate motor cortex”"
+  - term: "cingulate motor area"
+    ids: ["hcpmmp1:L_24dd", "hcpmmp1:L_24dv", "hcpmmp1:R_24dd", "hcpmmp1:R_24dv"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 28: “Areas 24dd and 24dv constitute most of the cingulate motor cortex”"
+  - term: "dorsolateral prefrontal cortex"
+    ids: ["hcpmmp1:L_8C", "hcpmmp1:L_8Av", "hcpmmp1:L_i6-8", "hcpmmp1:L_s6-8", "hcpmmp1:L_SFL", "hcpmmp1:L_8BL", "hcpmmp1:L_9p", "hcpmmp1:L_9a", "hcpmmp1:L_8Ad", "hcpmmp1:L_p9-46v", "hcpmmp1:L_a9-46v", "hcpmmp1:L_46", "hcpmmp1:L_9-46d", "hcpmmp1:R_8C", "hcpmmp1:R_8Av", "hcpmmp1:R_i6-8", "hcpmmp1:R_s6-8", "hcpmmp1:R_SFL", "hcpmmp1:R_8BL", "hcpmmp1:R_9p", "hcpmmp1:R_9a", "hcpmmp1:R_8Ad", "hcpmmp1:R_p9-46v", "hcpmmp1:R_a9-46v", "hcpmmp1:R_46", "hcpmmp1:R_9-46d"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 76: “We have subdivided DLPFC into 13 areas: 8C, 8Av, i6-8, s6-8, SFL, 8BL, 9p, 9a, 8Ad, p9-46v, a9-46v, 46, and 9-46d.”"
+  - term: "dlPFC"
+    ids: ["hcpmmp1:L_8C", "hcpmmp1:L_8Av", "hcpmmp1:L_i6-8", "hcpmmp1:L_s6-8", "hcpmmp1:L_SFL", "hcpmmp1:L_8BL", "hcpmmp1:L_9p", "hcpmmp1:L_9a", "hcpmmp1:L_8Ad", "hcpmmp1:L_p9-46v", "hcpmmp1:L_a9-46v", "hcpmmp1:L_46", "hcpmmp1:L_9-46d", "hcpmmp1:R_8C", "hcpmmp1:R_8Av", "hcpmmp1:R_i6-8", "hcpmmp1:R_s6-8", "hcpmmp1:R_SFL", "hcpmmp1:R_8BL", "hcpmmp1:R_9p", "hcpmmp1:R_9a", "hcpmmp1:R_8Ad", "hcpmmp1:R_p9-46v", "hcpmmp1:R_a9-46v", "hcpmmp1:R_46", "hcpmmp1:R_9-46d"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 76: “We have subdivided DLPFC into 13 areas: 8C, 8Av, i6-8, s6-8, SFL, 8BL, 9p, 9a, 8Ad, p9-46v, a9-46v, 46, and 9-46d.”"
+  - term: "orbitofrontal cortex"
+    ids: ["hcpmmp1:L_OFC", "hcpmmp1:L_pOFC", "hcpmmp1:R_OFC", "hcpmmp1:R_pOFC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 69: “we identified two distinct complexes, the orbitofrontal complex (OFC) and the posterior orbitofrontal complex (pOFC)”"
+  - term: "retrosplenial cortex"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:R_RSC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)”"
+  - term: "retrosplenial complex"
+    ids: ["hcpmmp1:L_RSC", "hcpmmp1:R_RSC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 61: “The real retrosplenial complex (RSC)”"
+  - term: "anterior insula"
+    ids: ["hcpmmp1:L_AAIC", "hcpmmp1:L_MI", "hcpmmp1:R_AAIC", "hcpmmp1:R_MI"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 42: “We identified two areas in the anterior insula, the anterior agranular insular complex (AAIC) and the Middle Insular area (MI).”"
+  - term: "frontal operculum"
+    ids: ["hcpmmp1:L_FOP1", "hcpmmp1:L_FOP2", "hcpmmp1:L_FOP3", "hcpmmp1:L_FOP4", "hcpmmp1:L_FOP5", "hcpmmp1:R_FOP1", "hcpmmp1:R_FOP2", "hcpmmp1:R_FOP3", "hcpmmp1:R_FOP4", "hcpmmp1:R_FOP5"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 32; 40: “FOP1 (Frontal Opercular area 1); Frontal Opercular areas FOP2 and FOP3; Frontal Opercular areas FOP4 and FOP5”"
+  - term: "frontal opercular cortex"
+    ids: ["hcpmmp1:L_FOP1", "hcpmmp1:L_FOP2", "hcpmmp1:L_FOP3", "hcpmmp1:L_FOP4", "hcpmmp1:L_FOP5", "hcpmmp1:R_FOP1", "hcpmmp1:R_FOP2", "hcpmmp1:R_FOP3", "hcpmmp1:R_FOP4", "hcpmmp1:R_FOP5"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 32; 40: “FOP1 (Frontal Opercular area 1); Frontal Opercular areas FOP2 and FOP3; Frontal Opercular areas FOP4 and FOP5”"
+  - term: "superior parietal cortex"
+    ids: ["hcpmmp1:L_LIPv", "hcpmmp1:L_LIPd", "hcpmmp1:L_VIP", "hcpmmp1:L_AIP", "hcpmmp1:L_MIP", "hcpmmp1:L_7PC", "hcpmmp1:L_7AL", "hcpmmp1:L_7Am", "hcpmmp1:L_7PL", "hcpmmp1:L_7Pm", "hcpmmp1:R_LIPv", "hcpmmp1:R_LIPd", "hcpmmp1:R_VIP", "hcpmmp1:R_AIP", "hcpmmp1:R_MIP", "hcpmmp1:R_7PC", "hcpmmp1:R_7AL", "hcpmmp1:R_7Am", "hcpmmp1:R_7PL", "hcpmmp1:R_7Pm"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 52: “divided this region into ten areas: LIPv, LIPd, VIP, AIP, MIP, 7PC, 7AL, 7Am, 7PL, and 7Pm”"
+  - term: "inferior parietal cortex"
+    ids: ["hcpmmp1:L_PGp", "hcpmmp1:L_PGs", "hcpmmp1:L_PGi", "hcpmmp1:L_PFm", "hcpmmp1:L_PF", "hcpmmp1:L_PFt", "hcpmmp1:L_PFop", "hcpmmp1:L_IP0", "hcpmmp1:L_IP1", "hcpmmp1:L_IP2", "hcpmmp1:R_PGp", "hcpmmp1:R_PGs", "hcpmmp1:R_PGi", "hcpmmp1:R_PFm", "hcpmmp1:R_PF", "hcpmmp1:R_PFt", "hcpmmp1:R_PFop", "hcpmmp1:R_IP0", "hcpmmp1:R_IP1", "hcpmmp1:R_IP2"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 56: “We identified ten areas in this region: PGp, PGs, PGi, PFm, PF, PFt, PFop, IP0, IP1, and IP2.”"
+  - term: "temporo-parieto-occipital junction"
+    ids: ["hcpmmp1:L_TPOJ1", "hcpmmp1:L_TPOJ2", "hcpmmp1:L_TPOJ3", "hcpmmp1:L_STV", "hcpmmp1:L_PSL", "hcpmmp1:R_TPOJ1", "hcpmmp1:R_TPOJ2", "hcpmmp1:R_TPOJ3", "hcpmmp1:R_STV", "hcpmmp1:R_PSL"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 48: “This region contains five multimodal areas, TPOJ1, TPOJ2, TPOJ3, STV, and PSL”"
+  - term: "TPOJ"
+    ids: ["hcpmmp1:L_TPOJ1", "hcpmmp1:L_TPOJ2", "hcpmmp1:L_TPOJ3", "hcpmmp1:L_STV", "hcpmmp1:L_PSL", "hcpmmp1:R_TPOJ1", "hcpmmp1:R_TPOJ2", "hcpmmp1:R_TPOJ3", "hcpmmp1:R_STV", "hcpmmp1:R_PSL"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 48: “This region contains five multimodal areas, TPOJ1, TPOJ2, TPOJ3, STV, and PSL”"
+  - term: "temporal pole"
+    ids: ["hcpmmp1:L_TGd", "hcpmmp1:L_TGv", "hcpmmp1:R_TGd", "hcpmmp1:R_TGv"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 46: “The temporal polar cortex was divided into two areas, TGd and TGv.”"
+  - term: "temporal polar cortex"
+    ids: ["hcpmmp1:L_TGd", "hcpmmp1:L_TGv", "hcpmmp1:R_TGd", "hcpmmp1:R_TGv"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 46: “The temporal polar cortex was divided into two areas, TGd and TGv.”"
+  - term: "hippocampus"
+    ids: ["hcpmmp1:L_H", "hcpmmp1:R_H"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “including the hippocampus (H)”"
+  - term: "presubiculum"
+    ids: ["hcpmmp1:L_PreS", "hcpmmp1:R_PreS"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “presubiculum (PreS)”"
+  - term: "entorhinal cortex"
+    ids: ["hcpmmp1:L_EC", "hcpmmp1:R_EC"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “entorhinal cortex (EC)”"
+  - term: "perirhinal cortex"
+    ids: ["hcpmmp1:L_PeEc", "hcpmmp1:R_PeEc"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 45; 84 (Table 1): “We were unable to reliably distinguish between the peri-entorhinal cortex (BA 35) and the ectorhinal cortex (BA 36), which together we identified as the PeEc complex; PeEc Perirhinal Ectorhinal Cortex”"
+  - term: "ectorhinal cortex"
+    ids: ["hcpmmp1:L_PeEc", "hcpmmp1:R_PeEc"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 45; 84 (Table 1): “We were unable to reliably distinguish between the peri-entorhinal cortex (BA 35) and the ectorhinal cortex (BA 36), which together we identified as the PeEc complex; PeEc Perirhinal Ectorhinal Cortex”"
+  - term: "prostriate cortex"
+    ids: ["hcpmmp1:L_ProS", "hcpmmp1:R_ProS"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 59: “The prostriate cortex ProS lies anterior to V1”"
+  - term: "piriform cortex"
+    ids: ["hcpmmp1:L_Pir", "hcpmmp1:R_Pir"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 40: “the Piriform cortex Pir”"

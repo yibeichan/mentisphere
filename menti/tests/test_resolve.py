@@ -68,10 +68,6 @@ def test_alias_without_citation_rejected(tmp_path):
         load_aliases(p)
 
 
-def test_shipped_alias_table_is_empty():
-    assert load_aliases() == []
-
-
 def test_atlas_filter(demo, aliases):
     add_regions(demo, [region("demo-sub", "L_1", "Demo block L1")])
     assert [c["id"] for c in run(demo, aliases, "L_1", "demo")] == ["demo:L_1"]
