@@ -50,7 +50,7 @@ is reserved for transforms between template spaces.
   template, so cortical coordinates often lie a few millimeters from it. Over every 1 mm voxel of the
   Harvard-Oxford subcortical atlas (maxprob thr50, MNI152NLin6Asym), voxels labeled cortex lie a median
   of 2.4 mm from the surface. At 5 mm, 83% of them get an HCP-MMP label (59% at 3 mm). Other classes
-  at 5 mm (3 mm): putamen 0.8% (0%), accumbens 1.6% (0%), lateral ventricle 0.9% (0%), brainstem 0.3%
+  at 5 mm (3 mm): putamen 0.8% (0%), accumbens 1.6% (0%), lateral ventricle 0.9% (1 voxel), brainstem 0.3%
   (0%), thalamus 2 of 18,335 voxels at both limits, caudate and pallidum none, amygdala 5.7% (2.5%).
   Hippocampus voxels get a label about half the time (53%, 47% at 3 mm); HCP-MMP includes hippocampal
   and nearby medial temporal areas. Every `label` result reports its distance (`distance_mm`, also with
