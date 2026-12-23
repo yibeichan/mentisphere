@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""menti command line: resolve, at, show and serve."""
+"""menti command line: resolve, at, show, snap and serve."""
 from __future__ import annotations
 
 import argparse
@@ -16,6 +16,7 @@ from .aliases import load_aliases
 from .data import Data, MentiError, debug_enabled, resolve_data_dir
 from .lookup import DEFAULT_MAX_DISTANCE, DEFAULT_MIDLINE_MARGIN, lookup
 from .resolve import resolve
+from .snap import (DEFAULT_HEIGHT, DEFAULT_TIMEOUT, DEFAULT_WIDTH, HEIGHT_RANGE, TIMEOUT_RANGE, WIDTH_RANGE)
 from .viewurl import (DEFAULT_BASE_URL, DEFAULT_HOST, DEFAULT_PORT, HEMISPHERES, MAX_IDS, SURFACES, VIEWS, ViewState,
                       build_url, format_opacity, is_valid_atlas_key, is_valid_region_id, parse_opacity)
 
@@ -31,6 +32,21 @@ def _common() -> argparse.ArgumentParser:
                    help="built data folder (default: $MENTI_DATA)")
     p.add_argument("--text", action="store_true", default=argparse.SUPPRESS,
                    help="human-readable output instead of JSON")
+    return p
+
+
+def _view_args() -> argparse.ArgumentParser:
+    """The arguments that describe a view, shared by `show` and `snap`."""
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument("ids", nargs="*", metavar="ID", help="region ids, <atlas>:<label>, from the catalog")
+    p.add_argument("--atlas", metavar="K", help="atlas that colors the surface (default: the ids' atlas)")
+    p.add_argument("--overlay", metavar="PATH", help="result file, relative path (see docs/URL_STATE.md)")
+    p.add_argument("--surface", choices=SURFACES, default="inflated")
+    p.add_argument("--view", choices=VIEWS, default="lateral")
+    p.add_argument("--hemi", choices=HEMISPHERES, default="both")
+    p.add_argument("--opacity", default="1", metavar="X", help="overlay opacity, 0 to 1 (default 1)")
+    p.add_argument("--base-url", default=DEFAULT_BASE_URL, metavar="URL",
+                   help=f"where the app is served (default {DEFAULT_BASE_URL}, the `menti serve` address)")
     return p
 
 
@@ -53,16 +69,20 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--midline-margin", type=nonneg_float, default=DEFAULT_MIDLINE_MARGIN, metavar="MM",
                    help="L and R vertices closer than this difference make the hemisphere "
                         f"ambiguous (default {DEFAULT_MIDLINE_MARGIN:g})")
-    s = sub.add_parser("show", parents=[common], help="print the app URL for a view of regions")
-    s.add_argument("ids", nargs="*", metavar="ID", help="region ids, <atlas>:<label>, from the catalog")
-    s.add_argument("--atlas", metavar="K", help="atlas that colors the surface (default: the ids' atlas)")
-    s.add_argument("--overlay", metavar="PATH", help="result file, relative path (see docs/URL_STATE.md)")
-    s.add_argument("--surface", choices=SURFACES, default="inflated")
-    s.add_argument("--view", choices=VIEWS, default="lateral")
-    s.add_argument("--hemi", choices=HEMISPHERES, default="both")
-    s.add_argument("--opacity", default="1", metavar="X", help="overlay opacity, 0 to 1 (default 1)")
-    s.add_argument("--base-url", default=DEFAULT_BASE_URL, metavar="URL",
-                   help=f"where the app is served (default {DEFAULT_BASE_URL}, the `menti serve` address)")
+    view = _view_args()
+    sub.add_parser("show", parents=[common, view], help="print the app URL for a view of regions")
+    n = sub.add_parser("snap", parents=[common, view], help="render the view of a `show` link to a PNG",
+                       description="Render the view that `menti show` with the same arguments links to, headless, "
+                                   "to a PNG. Nothing listens on the network. Needs menti[snap] and Chromium.")
+    n.add_argument("-o", "--out", required=True, metavar="FILE.png", help="where to write the PNG")
+    n.add_argument("--force", action="store_true", help="replace the output file if it exists")
+    n.add_argument("--frontend", metavar="DIR", help="built frontend (default: frontend/dist of this checkout)")
+    n.add_argument("--width", type=int_in(*WIDTH_RANGE), default=DEFAULT_WIDTH, metavar="PX",
+                   help=f"image width, {WIDTH_RANGE[0]} to {WIDTH_RANGE[1]} (default {DEFAULT_WIDTH})")
+    n.add_argument("--height", type=int_in(*HEIGHT_RANGE), default=DEFAULT_HEIGHT, metavar="PX",
+                   help=f"image height, {HEIGHT_RANGE[0]} to {HEIGHT_RANGE[1]} (default {DEFAULT_HEIGHT})")
+    n.add_argument("--timeout", type=int_in(*TIMEOUT_RANGE), default=int(DEFAULT_TIMEOUT), metavar="S",
+                   help=f"seconds to wait for the drawn view (default {DEFAULT_TIMEOUT:g})")
     v = sub.add_parser("serve", parents=[common],
                        help="serve the data folder and the built app on a local port or socket",
                        description="Serve the data folder and the built app. There is no authentication: a TCP "
@@ -86,6 +106,18 @@ def port_number(text: str) -> int:
     if not 1 <= v <= 65535:
         raise argparse.ArgumentTypeError(f"port must be 1 to 65535, got {text!r}")
     return v
+
+
+def int_in(low: int, high: int):
+    def parse(text: str) -> int:
+        try:
+            v = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+        if not low <= v <= high:
+            raise argparse.ArgumentTypeError(f"must be {low} to {high}, got {text!r}")
+        return v
+    return parse
 
 
 def nonneg_float(text: str) -> float:
@@ -188,6 +220,19 @@ def build_show(data: Data, args: argparse.Namespace) -> dict[str, Any]:
                                   "opacity": float(format_opacity(state.opacity))}}
 
 
+def run_snap(args: argparse.Namespace) -> dict[str, Any]:
+    from .server import default_frontend_dir
+    from .snap import snapshot
+    if args.overlay is not None:
+        raise MentiError("snap cannot show --overlay: the viewer does not draw overlays yet")
+    root = resolve_data_dir(getattr(args, "data", None))
+    doc = build_show(Data(root), args)
+    out = Path(args.out).expanduser().absolute()
+    snapshot(root, Path(args.frontend) if args.frontend else default_frontend_dir(), doc["url"], out,
+             width=args.width, height=args.height, timeout=args.timeout, force=args.force)
+    return {**doc, "path": str(out), "width": args.width, "height": args.height}
+
+
 def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     if args.command == "serve":
         from .server import default_frontend_dir, serve
@@ -195,6 +240,8 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
               Path(args.frontend) if args.frontend else default_frontend_dir(),
               host=args.host, port=args.port, uds=args.uds, allow_remote=args.allow_remote)
         return {}, EXIT_OK
+    if args.command == "snap":
+        return run_snap(args), EXIT_OK
     data = Data(resolve_data_dir(getattr(args, "data", None)))
     if args.command == "show":
         return build_show(data, args), EXIT_OK
@@ -226,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         as_text = bool(getattr(args, "text", False))
         text = ""
         if as_text:
-            text = {"resolve": _text_resolve, "show": lambda d: d["url"]}.get(args.command, _text_at)(doc)
+            text = {"resolve": _text_resolve, "show": lambda d: d["url"], "snap": lambda d: d["path"]}.get(args.command, _text_at)(doc)
     except Exception as exc:  # any failure is exit 2, never 1 (no match)
         if not isinstance(exc, MentiError):
             if debug_enabled():

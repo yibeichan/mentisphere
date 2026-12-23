@@ -61,6 +61,12 @@ jobs:
       - name: End-to-end smoke tests
         run: npm run test:e2e --workspace=frontend
 
+      - name: Test menti snap in the browser
+        working-directory: menti
+        env:
+          MENTI_SNAP_REQUIRE: "1"
+        run: uv run --locked --extra snap --with ../pipeline pytest tests/test_snap_browser.py -v
+
       - name: Upload frontend build
         uses: actions/upload-artifact@v4
         with:

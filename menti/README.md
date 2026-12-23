@@ -1,8 +1,8 @@
 # menti
 
-Agent-facing lookups over a built MentiSphere data folder. Four commands:
+Agent-facing lookups over a built MentiSphere data folder. Five commands:
 `resolve` (term to candidate regions), `at` (label under a coordinate), `show` (link that
-opens the app on chosen regions) and `serve` (local server for the data folder and the app).
+opens the app on chosen regions), `snap` (PNG of that view) and `serve` (local server for the data folder and the app).
 
 ```bash
 cd menti
@@ -10,6 +10,7 @@ uv run menti --data "$MENTI_DATA" resolve "L_46" [--atlas K]
 uv run menti --data "$MENTI_DATA" at -42,18,30 --space MNI152NLin6Asym
 uv run menti at 10,-20,30 --space MNI152NLin6Asym --text
 uv run menti --data "$MENTI_DATA" show hcpmmp1:L_46 --view medial --text
+uv run --extra snap menti --data "$MENTI_DATA" snap hcpmmp1:L_46 --view medial -o view.png
 uv run menti --data "$MENTI_DATA" serve
 ```
 
@@ -112,6 +113,56 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
 
+## snap
+
+`menti snap <arguments of show> -o out.png [--force] [--width PX] [--height PX] [--timeout S] [--frontend DIR] [--data DIR]`
+renders the view that `menti show` with the same arguments links to, in a headless Chromium, and writes
+it as a PNG. It is for a program that cannot see the browser: take the picture and look at it before
+giving a person the link.
+
+The picture is the whole page at the given size (default 1280 x 800; width 640 to 4096, height 480 to
+4096), with the side panel, the controls and any demo data banner, as a person with a window of that
+size sees it. The JSON output is that of `show` (`url`, `state`) plus `path`, `width` and `height`;
+`--text` prints the path.
+
+Setup, once, needs a built frontend (`npm run build` in `frontend/`), the `snap` extra and Chromium:
+
+```bash
+cd menti
+uv run --extra snap playwright install chromium      # PLAYWRIGHT_BROWSERS_PATH sets where it goes
+uv run --extra snap menti --data "$MENTI_DATA" snap hcpmmp1:L_V1 --view medial -o v1.png
+```
+
+The extra pins Playwright to the minor version the frontend uses, so both use one Chromium build. On a
+new Linux system Chromium may also need system libraries (`playwright install-deps chromium`, which
+needs administrator rights). The other commands work without the extra.
+
+Nothing is captured unless the page reports the requested view as drawn. Each of these is exit code 2
+with a message, and no file is written:
+
+- a region id that is not highlighted because its hemisphere is hidden (a right hemisphere id with
+  `--hemi left`, or in a medial view with both hemispheres): pass `--hemi` for that side;
+- anything the page would list in its link notice or a banner (ignored parameter, unknown atlas or id),
+  missing or unusable data, or a surface the data folder lacks;
+- `--overlay`: the viewer does not draw overlays yet;
+- a page error, a renderer error, no WebGL, a browser crash, or no drawn view within `--timeout`
+  seconds (default 60, 1 to 600);
+- any request of the page to somewhere else than the data folder and the app.
+
+A highlighted region can still face away from the camera (for example an area of the medial wall in a
+lateral view). That is what the link shows, so it is not an error: look at the picture and choose `--view`.
+
+The output must end in `.png` and its folder must exist. An existing file is left alone unless
+`--force` is given. The file is written to a temporary name in the same folder and then renamed, so it
+is complete or absent.
+
+No port or socket is opened for the page, so other users of the machine cannot reach the data through
+`snap`: it loads from a host name that never resolves, and each request is answered inside the `menti`
+process by the `serve` application with the same path checks. Rendering uses software WebGL, so no GPU
+or display is needed. Chromium runs with its sandbox; where the system does not allow the sandbox (for
+example when run as root, or where unprivileged user namespaces are restricted), it is started without
+it and `menti` prints a warning on stderr.
+
 ## serve
 
 `menti serve [--data DIR] [--frontend DIR] [--host 127.0.0.1] [--port 8765] [--uds PATH] [--allow-remote]`
@@ -168,7 +219,7 @@ if it is still the socket this server created.
 
 | code | meaning |
 | --- | --- |
-| 0 | `resolve`: at least one candidate. `at`: a label, or an ambiguous midline or voxel-boundary result. `show`: link printed. `serve`: stopped normally |
+| 0 | `resolve`: at least one candidate. `at`: a label, or an ambiguous midline or voxel-boundary result. `show`: link printed. `snap`: PNG written. `serve`: stopped normally |
 | 1 | no match: `resolve` found nothing, or `at` found no label (for example only an unlabeled vertex) |
 | 2 | error: bad input, unknown atlas, space or region id, missing, malformed or unfinished data, a broken atlas, any unexpected failure |
 | 3 | `at` only: no queried atlas has a label, surface vertex or voxel within `--max-distance` of the point |
@@ -186,7 +237,10 @@ Where output goes:
 - Command-line usage errors (missing argument, a bad `--max-distance`): argparse prints usage and
   the message to stderr as plain text, exit code 2, nothing on stdout.
 
-Tests build their own synthetic data folders; no atlas files are committed.
+Tests build their own synthetic data folders; no atlas files are committed. The browser tests of `snap`
+(`tests/test_snap_browser.py`) are skipped, with the reason, without the extra, Chromium or a built
+frontend; `MENTI_SNAP_REQUIRE=1` turns a skip into a failure:
+`uv run --extra snap --with ../pipeline pytest tests/test_snap_browser.py`.
 
 Debugging: set `MENTI_DEBUG` to `1`, `true` or `yes` (any case; other values are off) to re-raise an unexpected (non-data) exception with its traceback
 instead of the `unexpected ...` error and exit code 2.

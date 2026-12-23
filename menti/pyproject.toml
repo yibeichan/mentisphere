@@ -14,12 +14,17 @@ dependencies = [
     "uvicorn>=0.55.0",
 ]
 
+[project.optional-dependencies]
+# Same minor version as the frontend's Playwright, so both use one Chromium build.
+snap = ["playwright>=1.60,<1.61"]
+
 [project.scripts]
 menti = "menti.cli:main"
 
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "pillow>=10",
     "pytest>=8",
 ]
 

@@ -104,6 +104,16 @@ A medial view with both hemispheres hides the right hemisphere so the left hemis
 inner wall is visible; `hemi` stays `both`. `overlay` and `opacity` are held in the
 store; nothing renders them yet.
 
+## Drawn state
+
+The page has a hidden element `#menti-scene` for programs that need to know whether the view of the URL
+is on screen (`menti snap` waits for it). `data-state` is `loading` until frames with the complete scene
+have been rendered, again while a newer view loads, `ready` after that, and `error` when the view cannot
+be shown as asked; `data-problems` is a JSON list of the reasons (no or unusable data, the link notices
+above, an overlay, an atlas the folder cannot draw, a requested id that no drawn hemisphere highlights).
+`data-query` is the query of the view it describes. A new kind of scene reports through the
+`FrameReport` component.
+
 ## Links from the placeholder viewer
 
 Earlier versions drew 12 placeholder regions and wrote them as `proxy:<region id>` (for
