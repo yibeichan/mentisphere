@@ -283,7 +283,7 @@ def test_the_marker_is_loading_while_a_data_file_is_still_on_its_way(data, front
 
         async def released(pattern, action):
             held: list = []
-            await page.route(pattern, held.append)  # not answered until released
+            await page.route(pattern, lambda route: held.append(route))  # not answered until released
             await action()
             await frames_then_state()
             await page.unroute(pattern)
