@@ -58,6 +58,12 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
+- The fsLR data folder has one volume atlas, `tians4` (subcortex), in the same space as the surface
+  atlases, so it answers every query too. A cortical point gets a `tians4` entry with status
+  `nearest` (null unless a subcortical voxel is within `--max-distance`), and a point in the
+  subcortex gets a `tians4` label and exit code 0 where the surface atlases alone would give 1 or 3.
+  Its grid is 2 mm, so a point with an odd integer coordinate lies on a voxel boundary and can be
+  `ambiguous`. `--atlas` limits the query to one atlas.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.

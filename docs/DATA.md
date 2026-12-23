@@ -4,7 +4,7 @@ MentiSphere does not ship atlas files, surfaces or meshes. Licensed source files
 
 ## The data folder
 
-Set `MENTI_DATA` to a local folder that is not inside a git checkout. It holds the built meshes and label arrays produced by the pipeline: the synthetic demo dataset (`build-demo`) and the fsLR dataset (`build-fslr`). Source files are kept in a separate sources folder (below). The other sources in the manifest are not built yet.
+Set `MENTI_DATA` to a local folder that is not inside a git checkout. It holds the built meshes and label arrays produced by the pipeline: the synthetic demo dataset (`build-demo`) and the fsLR dataset with the Tian S4 subcortical atlas (`build-fslr`). Source files are kept in a separate sources folder (below). The other sources in the manifest are not built yet.
 
 Your own result files (parcel tables, CIFTI, GIFTI) will be read from the local paths you give. They are never copied into the repository or into this folder.
 
@@ -79,29 +79,40 @@ With no `KEY` it fetches every `fetch` source that passes the license and checks
 
 ## Building the fsLR dataset
 
-`build-fslr` builds the fsLR 32k template with the HCP-MMP 1.0 and Schaefer 2018 atlases. It needs three sources, all of which must pass the gate above:
+`build-fslr` builds the fsLR 32k template with the HCP-MMP 1.0 and Schaefer 2018 atlases, and the Melbourne Subcortex Atlas (Tian 2020) scale IV as a volume atlas with meshes. It needs four sources, all of which must pass the gate above:
 
 | Source key | Files in `<sources dir>/<key>/` | How to get them |
 | --- | --- | --- |
 | `fslr-hcp-s1200` | `S1200.{L,R}.{midthickness,inflated,very_inflated}_MSMAll.32k_fs_LR.surf.gii` (six files) | Manual: accept the HCP data use terms on the BALSA reference page <https://balsa.wustl.edu/reference/show/pkXDZ> and download these files. |
 | `hcpmmp1` | the `Q1-Q6_RelatedValidation210.CorticalAreas_dil_Final_Final_Areas_Group_Colors.32k_fs_LR.dlabel.nii` file | Manual: BALSA study <https://balsa.wustl.edu/study/show/RVVG>. |
 | `schaefer2018` | `Schaefer2018_{100,400}Parcels_{7,17}Networks_order.dlabel.nii` (four files) | `fetch-sources`: pinned to a CBIG commit, not to `master`. |
+| `tians4` | `Tian_Subcortex_S4_3T.nii`, `Tian_Subcortex_S4_3T_label.txt`, `Tian_Subcortex_S4_3T_COG.txt` | `fetch-sources`: pinned to a commit of <https://github.com/yetianmed/subcortex>. |
 
 ```bash
 cd pipeline
-uv run menti-pipeline fetch-sources --sources-dir <sources dir> schaefer2018
+uv run menti-pipeline fetch-sources --sources-dir <sources dir> schaefer2018 tians4
 uv run menti-pipeline build-fslr <outdir> --sources-dir <sources dir> [--manifest sources.yaml] [--created 2026-01-01T00:00:00Z]
 ```
 
 The sha256 of every file is checked before the file is parsed, and the same bytes are parsed. A missing file is reported with its path and, for a manual source, the instructions page. `<outdir>` must not exist or must be empty; nothing is ever deleted. As with `build-demo`, `build-manifest.json` is written first with `"complete": false` and last with `"complete": true`, and with a pinned `--created` the output is byte-identical between runs. `build-manifest.json` records `"demo": false`, each source's version and file checksums, and the tool versions.
 
-The output has the template `fsLR-32k` with the surfaces `midthickness`, `inflated` and `veryinflated`, and the atlases `hcpmmp1` (180 parcels per hemisphere), `schaefer100-7`, `schaefer100-17` (50 per hemisphere) and `schaefer400-7`, `schaefer400-17` (200 per hemisphere). Label indices are the files' own (HCP-MMP numbers the right hemisphere 1-180 and the left 181-360). A region label is the file's label without the `_ROI` suffix (HCP-MMP) or the `7Networks_`/`17Networks_` prefix (Schaefer), for example `hcpmmp1:L_V1` and `schaefer100-7:LH_Vis_1`. The `name` is the label without its hemisphere prefix and with underscores replaced by spaces, followed by the hemisphere, for example `V1 (L)`; abbreviations are not expanded. Colors are the files' own. `labels.bin` holds one value per surface vertex (32492 per hemisphere), placed through the vertex indices of the file's brain models; vertices the file does not cover, such as the medial wall of HCP-MMP, are 0. A region's centroid is the mean midthickness coordinate of its vertices. License and citation text (with the DOI) in `catalog.json` come from the manifest.
+The output has the template `fsLR-32k` with the surfaces `midthickness`, `inflated` and `veryinflated`, the surface atlases `hcpmmp1` (180 parcels per hemisphere), `schaefer100-7`, `schaefer100-17` (50 per hemisphere) and `schaefer400-7`, `schaefer400-17` (200 per hemisphere), and the volume atlas `tians4` (27 regions per hemisphere, below). Label indices are the files' own (HCP-MMP numbers the right hemisphere 1-180 and the left 181-360). A region label is the file's label without the `_ROI` suffix (HCP-MMP) or the `7Networks_`/`17Networks_` prefix (Schaefer), for example `hcpmmp1:L_V1` and `schaefer100-7:LH_Vis_1`. The `name` is the label without its hemisphere prefix and with underscores replaced by spaces, followed by the hemisphere, for example `V1 (L)`; abbreviations are not expanded. Colors are the files' own. `labels.bin` holds one value per surface vertex (32492 per hemisphere), placed through the vertex indices of the file's brain models; vertices the file does not cover, such as the medial wall of HCP-MMP, are 0. A region's centroid is the mean midthickness coordinate of its vertices. License and citation text (with the DOI) in `catalog.json` come from the manifest.
 
 The build stops with an error, before it writes anything, when a source file fails these checks: vertex and triangle counts (32492 and 64980), identical triangles in the three surfaces of a hemisphere, finite coordinates, the hemisphere named in the GIFTI metadata, the sign of the mean x of each surface, the GIFTI geometric type matching the surface, a CIFTI file with exactly the left and right cortex surfaces of 32492 vertices, unique vertex indices in range, integer label values that all appear in the label table, label names whose hemisphere prefix agrees with the hemisphere of the vertices that carry them, the exact parcel count per hemisphere, no empty parcel, no repeated label or index, and region ids valid in a link.
 
 Catalog `space` is `MNI152NLin6Asym`: the HCP pipelines register the group average to the FSL MNI152 template, so a point in that space is looked up on the midthickness surface with no transform (`menti at ... --space MNI152NLin6Asym`). The surface files themselves carry no MNI space code. The dlabel files have a zero pixdim, which `nibabel.load` refuses, so the builder reads the NIfTI-2 header and the CIFTI extension itself.
 
-Not built yet: Desikan-Killiany and DKT (the manifest lists them on fsaverage, with no fsLR file), fsaverage surfaces, volume atlases and subcortical meshes, and every other source in the manifest.
+### Subcortical atlas `tians4`
+
+`volumes/tians4/MNI152NLin6Asym.nii.gz` holds the atlas's own 2 mm grid (91 x 109 x 91) and affine, with the labels stored as int16. `labels/tians4/table.json` and `catalog.json` have one region per label: index 1-54 as in the source, label and id as upstream (`tians4:HIP-head-m1-lh`), hemisphere from the `-lh` or `-rh` ending, and a `name` without that ending followed by the hemisphere (`HIP-head-m1 (L)`); abbreviations are not expanded. A region's centroid is the mean center of its voxels, and `n_voxels` its voxel count. Upstream provides no colors: the colors are assigned by this project, one per structure and shared by its left and right region, picked to be far apart from each other.
+
+The build stops with an error, before it writes anything, unless all of this holds: the grid and affine above (sform, and qform when set); integer label values from 0 to 54; 54 distinct names, each valid in a link and ending in `-lh` or `-rh`, 27 of each; every label with at least one voxel; no voxel of an `-lh` label with x > 0 or of an `-rh` label with x < 0 (voxels at x = 0 are allowed); and the mean of each label's voxels within half a voxel, on every axis, of its line in the center file. The center file gives the mean voxel index rounded to a voxel, so the last check catches names and volume in a different order or orientation.
+
+`subcortex/tians4/<label>.glb` is one closed mesh per label, in mm in the space of the volume (the frame of the fsLR midthickness surface), with triangles facing outward. The meshes are made by marching tetrahedra on the lattice of voxel centers. Each vertex lies on a lattice edge from a voxel of the label to a voxel outside it. Smoothing (10 Laplacian iterations) only slides vertices along their edges, keeping each at least a tenth of the edge away from both voxel centers, and one final shift along the edges restores the voxel volume. The volume is not resampled or blurred. As a result, every voxel center of a label is inside its mesh and every other voxel center outside, so no label can vanish or move past a voxel center. Each label is meshed on its own, so the meshes of neighboring regions can overlap or leave a gap of less than one voxel; use the volume, not the meshes, to decide which region a point is in.
+
+Measured on the 54 labels (42 to 245 voxels of 8 mm³): the largest distance between a mesh and the boundary of its voxels, over points sampled on both, is 0.90 mm from the mesh to the boundary and 1.51 mm from the boundary to the mesh (at voxel edges and corners, which smoothing rounds off), both under one 2 mm voxel; the ratio of mesh volume to voxel volume is 1.000 for every label (range 0.9999999 to 1.0000001).
+
+Not built yet: Desikan-Killiany and DKT (the manifest lists them on fsaverage, with no fsLR file), fsaverage surfaces, other volume atlases, and every other source in the manifest.
 
 ## What the data guard rejects
 
