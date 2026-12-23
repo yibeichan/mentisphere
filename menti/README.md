@@ -41,8 +41,8 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   and `RSC` return both readings of the name: area RSC (the anatomical retrosplenial cortex) and
   POS1, ProS and DVT, which the scene-selective region of fMRI studies spans; `retrosplenial scene
   area` returns only POS1, ProS and DVT. `parahippocampal place area` and `PPA` return PHA1-3 and VMV1-3,
-  the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, which are
-  not returned. A citation that relies on several sources lists them
+  the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
+  Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
 - fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.

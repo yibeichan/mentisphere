@@ -22,7 +22,7 @@ The repository is an early prototype.
 
 - Frontend: React, TypeScript, Vite, Tailwind, React Three Fiber. It draws both hemispheres from a built data folder (`$MENTI_DATA`), colored by a switchable surface atlas, with click and name search, a side panel and view state in the URL. Without a data folder it shows how to build one.
 - Pipeline: license-gated source manifest and data guard; `fetch-sources` downloads the sources that allow it; `build-fslr` builds the fsLR 32k surfaces (midthickness, inflated, very inflated) with HCP-MMP 1.0 and Schaefer 2018 (100 and 400 parcels, 7 and 17 networks) label arrays; `build-demo` builds a small synthetic dataset for clones without the source files.
-- `menti` CLI: `resolve` (region names to catalog IDs), `at` (coordinates to parcels), `show` (a viewer link) and `serve` (a local viewer over a data folder). The alias table holds a first batch of HCP-MMP terms, each cited to the atlas paper; the retrosplenial terms also cite two papers on the scene-selective region.
+- `menti` CLI: `resolve` (region names to catalog IDs), `at` (coordinates to parcels), `show` (a viewer link) and `serve` (a local viewer over a data folder). The alias table holds a first batch of HCP-MMP terms, each with a citation: most to the atlas paper, and the retrosplenial and parahippocampal place area terms to papers on scene-selective regions, some alongside the atlas paper on the scene-selective region.
 - Backend: FastAPI with `/` and `/api/health` only.
 - CI: frontend typecheck, lint, unit, build and end-to-end tests; backend, pipeline and `menti` tests, including `menti serve` against the demo dataset; data guard and source manifest check.
 
