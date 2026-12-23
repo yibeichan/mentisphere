@@ -522,3 +522,19 @@ def test_ctrl_c_is_exit_2_without_a_traceback(data, frontend, tmp_path):
     assert process.returncode == 2, stderr
     assert "menti: error: interrupted" in stderr and "Traceback" not in stderr, stderr
     assert os.listdir(out) == []
+
+
+def test_the_picture_waits_for_a_request_that_follows_an_answer(data, frontend, tmp_path):
+    """A request sent one frame after the last answer arrived is waited for too."""
+    follow_up = ("fetch('/data/build-manifest.json').then(() => requestAnimationFrame(() => "
+                 "fetch('/data/catalog.json').then(() => { document.body.style.background = 'red' })))")
+    app = create_app(data, page_with(tmp_path, script=follow_up), frozenset({snap.HOST}))
+
+    async def slow_second(scope, receive, send):
+        if scope["path"] == "/data/catalog.json":
+            await asyncio.sleep(1)
+        await app(scope, receive, send)
+
+    out = tmp_path / "a.png"
+    out.write_bytes(asyncio.run(snap.capture(slow_second, "v=1", width=1024, height=700, timeout=30))[0])
+    assert image(out).getpixel((500, 500)) == (255, 0, 0)
