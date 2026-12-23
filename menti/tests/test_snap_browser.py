@@ -269,3 +269,32 @@ def test_a_chromium_that_cannot_use_its_sandbox_runs_without_it(frontend):
             return sandboxed
 
     assert asyncio.run(launch()) is False
+
+
+def test_the_marker_is_loading_while_a_data_file_is_still_on_its_way(data, frontend):
+    """The app's own marker, without the wait of `snap` for open requests."""
+    seen: list[str] = []
+
+    async def hold_back(page):
+        async def frames_then_state():
+            for _ in range(30):
+                await page.evaluate(snap._FRAMES)
+            seen.append((await page.evaluate(snap._READ))["state"])
+
+        async def released(pattern, action):
+            held: list = []
+            await page.route(pattern, held.append)  # not answered until released
+            await action()
+            await frames_then_state()
+            await page.unroute(pattern)
+            for route in held:
+                await route.fallback()
+            await page.wait_for_function(snap._SETTLED)
+            await frames_then_state()
+
+        await released("**/R.labels.bin", page.reload)  # the first scene
+        await released("**/L.midthickness.glb", page.get_by_role("button", name="Midthickness").click)  # a newer one
+        await page.get_by_role("button", name="Inflated").click()  # back to the view of the link
+
+    capture(data, frontend, "v=1", on_page=hold_back)
+    assert seen == ["loading", "ready", "loading", "ready"]
