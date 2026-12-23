@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import type { Surface } from '@/state/viewUrl'
 import { DataError, type BuildManifest, type Catalog, type CatalogAtlas } from './surfaceData'
-import { DataUnavailable, disposeScene, loadIndex, loadScene, type SurfaceScene } from './loadScene'
+import { DataUnavailable, disposeScene, loadIndex, loadScene, loadVolumeScene, type Scene } from './loadScene'
 
 /**
  * `unavailable`: nothing is served at /data/ (the no-data page is shown); `network` is true when the
@@ -18,7 +18,7 @@ export type IndexState =
 export type SceneState =
   | { status: 'idle' }
   | { status: 'loading'; key: string }
-  | { status: 'ready'; key: string; scene: SurfaceScene }
+  | { status: 'ready'; key: string; scene: Scene }
   | { status: 'error'; key: string; message: string; retryable: boolean }
 
 interface DataStore {
@@ -30,7 +30,8 @@ interface DataStore {
   retryScene: (atlas: CatalogAtlas, surface: Surface) => Promise<void>
 }
 
-export const sceneKey = (atlas: string, surface: Surface) => `${atlas}|${surface}`
+/** A volume atlas has one scene whatever the URL's surface is, so changing it does not reload the meshes. */
+export const sceneKey = (atlas: CatalogAtlas, surface: Surface) => `${atlas.key}|${atlas.kind === 'volume' ? 'volume' : surface}`
 
 let latestScene = ''
 
@@ -51,7 +52,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
     }
   },
   loadScene: async (atlas, surface) => {
-    const key = sceneKey(atlas.key, surface)
+    const key = sceneKey(atlas, surface)
     const current = get().scene
     if ((current.status === 'ready' || current.status === 'loading' || current.status === 'error') && current.key === key) return
     const index = get().index
@@ -60,7 +61,8 @@ export const useDataStore = create<DataStore>((set, get) => ({
     if (current.status === 'ready') disposeScene(current.scene)
     set({ scene: { status: 'loading', key } })
     try {
-      const scene = await loadScene(atlas, surface, index.catalog)
+      const scene =
+        atlas.kind === 'volume' ? await loadVolumeScene(atlas, index.catalog) : await loadScene(atlas, surface, index.catalog)
       if (latestScene !== key) {
         disposeScene(scene)
         return
@@ -83,7 +85,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
   retryScene: async (atlas, surface) => {
     const current = get().scene
-    if (current.status === 'error' && current.key === sceneKey(atlas.key, surface)) set({ scene: { status: 'idle' } })
+    if (current.status === 'error' && current.key === sceneKey(atlas, surface)) set({ scene: { status: 'idle' } })
     await get().loadScene(atlas, surface)
   },
 }))

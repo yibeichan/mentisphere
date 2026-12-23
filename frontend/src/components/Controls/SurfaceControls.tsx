@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { surfaceAtlases } from '@/data/surfaceData'
+import { drawableAtlases } from '@/data/surfaceData'
 import { useAvailableSurfaces } from '@/data/useAvailableSurfaces'
 import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
@@ -42,6 +42,8 @@ function SurfaceControls() {
   const setSurface = useBrainStore((state) => state.setSurface)
 
   if (!source) return null
+  // A volume atlas is drawn inside the midthickness surface whatever the URL's surface is.
+  const volume = source.atlas.kind === 'volume'
 
   return (
     <div className="absolute bottom-4 left-4 right-4 z-10 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
@@ -54,25 +56,32 @@ function SurfaceControls() {
             value={source.atlas.key}
             onChange={(event) => setAtlas(event.target.value)}
           >
-            {surfaceAtlases(source.catalog).map((atlas) => (
+            {drawableAtlases(source.catalog).map((atlas) => (
               <option key={atlas.key} value={atlas.key}>
                 {atlas.name}
               </option>
             ))}
           </select>
         </label>
-        <div className={group} role="group" aria-label="Surface">
+        <div
+          className={`${group} ${volume ? 'flex items-center opacity-60' : ''}`}
+          role="group"
+          aria-label="Surface"
+          title={volume ? 'The surface choice does not apply to a volume atlas' : undefined}
+        >
           {surfaces.filter((item) => available.has(item.id)).map((item) => (
             <button
               key={item.id}
               type="button"
-              aria-pressed={surface === item.id}
-              className={button(surface === item.id, 'bg-slate-950 text-white')}
+              disabled={volume}
+              aria-pressed={!volume && surface === item.id}
+              className={button(!volume && surface === item.id, 'bg-slate-950 text-white')}
               onClick={() => setSurface(item.id)}
             >
               {item.label}
             </button>
           ))}
+          {volume ? <span className="px-2 text-xs text-slate-600">not used here</span> : null}
         </div>
         <div className={group} role="group" aria-label="Hemisphere">
           {hemis.map((item) => (

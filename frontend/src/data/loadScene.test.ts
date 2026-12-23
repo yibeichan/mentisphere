@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadScene, loadIndex, DataUnavailable, fetchJson, surfaceAvailable, resetSurfaceProbes } from './loadScene'
+import { loadScene, loadVolumeScene, disposeScene, MESH_CONCURRENCY, loadIndex, DataUnavailable, fetchJson, surfaceAvailable, resetSurfaceProbes } from './loadScene'
 import { DataError, type Catalog, type CatalogAtlas } from './surfaceData'
 
 /** A one-quad surface (4 vertices, 2 triangles) as binary glTF, vertex i at x = x0 + i. */
-function glb(x0: number): ArrayBuffer {
+function glb(x0: number, nIndices = 6, lastIndex = 3): ArrayBuffer {
   const positions = new Float32Array(12)
   for (let i = 0; i < 4; i++) positions.set([x0 + i, i % 2, 0], i * 3)
-  const indices = new Uint32Array([0, 1, 2, 2, 1, 3])
+  const indices = new Uint32Array([0, 1, 2, 2, 1, lastIndex].slice(0, nIndices))
   const bin = new Uint8Array(indices.byteLength + positions.byteLength)
   bin.set(new Uint8Array(indices.buffer), 0)
   bin.set(new Uint8Array(positions.buffer), indices.byteLength)
@@ -18,7 +18,7 @@ function glb(x0: number): ArrayBuffer {
     nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 1 }, indices: 0, mode: 4 }] }],
     accessors: [
-      { bufferView: 0, componentType: 5125, count: 6, type: 'SCALAR' },
+      { bufferView: 0, componentType: 5125, count: nIndices, type: 'SCALAR' },
       { bufferView: 1, componentType: 5126, count: 4, type: 'VEC3', min: [x0, 0, 0], max: [x0 + 3, 1, 0] },
     ],
     bufferViews: [
@@ -346,5 +346,107 @@ describe('surfaceAvailable with a transient server error', () => {
     status = 200
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status, headers: { 'Content-Type': 'model/gltf-binary' } })))
     await expect(surfaceAvailable('demo-surf', 'veryinflated')).resolves.toBe(true)
+  })
+})
+
+describe('loadVolumeScene', () => {
+  const volume: CatalogAtlas = { key: 'vol', name: 'Vol', kind: 'volume', template: null, space: 'demo', citation: null, license: null }
+  const rows = [
+    { index: 1, label: 'a', id: 'vol:a', name: 'A', hemisphere: 'L', color: '#e6194b' },
+    { index: 2, label: 'b', id: 'vol:b', name: 'B', hemisphere: 'R', color: '#3cb44b' },
+    { index: 3, label: 'c', id: 'vol:c', name: 'C', hemisphere: null, color: '#4363d8' },
+  ] as const
+  const withRows = (list: ReadonlyArray<{ index: number; label: string; id: string; name: string; hemisphere: 'L' | 'R' | null }>): Catalog => ({
+    atlases: [atlas, volume],
+    regions: list.map((row) => ({ id: row.id, atlas: 'vol', label: row.label, index: row.index, name: row.name, hemisphere: row.hemisphere })),
+  })
+  const files = (): Files => ({
+    'labels/vol/table.json': rows,
+    'subcortex/vol/a.glb': glb(-10),
+    'subcortex/vol/b.glb': glb(10),
+    'subcortex/vol/c.glb': glb(-1.5),
+    'surfaces/demo-surf/L.midthickness.glb': glb(-40),
+    'surfaces/demo-surf/R.midthickness.glb': glb(40),
+  })
+
+  it('pairs each region with its own mesh and adds the midthickness shell of the same space', async () => {
+    serve(files())
+    const scene = await loadVolumeScene(volume, withRows(rows))
+    expect(scene.regions.map((r) => [r.row.id, r.geometry.getAttribute('position').getX(0)])).toEqual([
+      ['vol:a', -10],
+      ['vol:b', 10],
+      ['vol:c', -1.5],
+    ])
+    expect(scene.shell?.L.geometry.getAttribute('position').getX(0)).toBe(-40)
+    expect(scene.shell?.R.geometry.getAttribute('position').getX(0)).toBe(40)
+  })
+
+  it('draws without a shell when no surface atlas shares the space', async () => {
+    serve(files())
+    await expect(loadVolumeScene({ ...volume, space: 'elsewhere' }, withRows(rows))).resolves.toMatchObject({ shell: null })
+  })
+
+  it('refuses a mesh on the wrong side for its hemisphere', async () => {
+    for (const [label, x0, message] of [['a', 10, /the L region has mean x 11.5, on the wrong side/], ['b', -10, /the R region .* wrong side/]] as const) {
+      serve({ ...files(), [`subcortex/vol/${label}.glb`]: glb(x0) })
+      await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(message)
+    }
+  })
+
+  it('refuses a missing, unreadable or empty mesh, naming it', async () => {
+    const missing = files()
+    delete missing['subcortex/vol/b.glb']
+    serve(missing)
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow('the mesh of region vol:b is not in the data folder')
+    serve({ ...files(), 'subcortex/vol/b.glb': new Uint8Array(24).buffer })
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/subcortex\/vol\/b.glb is not a readable GLB/)
+    serve({ ...files(), 'subcortex/vol/c.glb': glb(0, 0) })
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/subcortex\/vol\/c.glb/)
+    serve({ ...files(), 'subcortex/vol/c.glb': glb(Number.NaN) })
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/c.glb has a vertex that is not a finite number/)
+    serve({ ...files(), 'subcortex/vol/c.glb': glb(0, 6, 9) })
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/c.glb has a triangle pointing outside its vertices/)
+  })
+
+  it('refuses a table that disagrees with the catalog, and an atlas without regions', async () => {
+    serve(files())
+    await expect(loadVolumeScene(volume, withRows(rows.map((r) => (r.label === 'a' ? { ...r, name: 'WRONG' } : r))))).rejects.toThrow(
+      /disagree about vol:a/,
+    )
+    serve({ 'labels/vol/table.json': [] })
+    await expect(loadVolumeScene(volume, withRows([]))).rejects.toThrow(/has no regions/)
+  })
+
+  it('refuses swapped or missing shell meshes', async () => {
+    serve({ ...files(), 'surfaces/demo-surf/L.midthickness.glb': glb(40) })
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/wrong side/)
+    const missing = files()
+    delete missing['surfaces/demo-surf/R.midthickness.glb']
+    serve(missing)
+    await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(/midthickness surface of template demo-surf \(R\) is not in/)
+  })
+
+  it('fetches only a few meshes at a time and disposes every geometry', async () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ index: i + 1, label: `r${i}`, id: `vol:r${i}`, name: `R${i}`, hemisphere: null, color: '#000000' }))
+    let inFlight = 0
+    let most = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith('table.json')) return new Response(JSON.stringify(many))
+        inFlight += 1
+        most = Math.max(most, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 2))
+        inFlight -= 1
+        return new Response(glb(0))
+      }),
+    )
+    const scene = await loadVolumeScene({ ...volume, space: 'elsewhere' }, withRows(many))
+    expect(most).toBe(MESH_CONCURRENCY)
+    expect(scene.regions.map((r) => r.row.label)).toEqual(many.map((r) => r.label))
+    let freed = 0
+    for (const region of scene.regions) region.geometry.addEventListener('dispose', () => (freed += 1))
+    disposeScene(scene)
+    expect(freed).toBe(20)
   })
 })

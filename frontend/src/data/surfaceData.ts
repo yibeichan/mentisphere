@@ -283,6 +283,14 @@ function displayRgb(hex: string): Rgb {
   return liftToFloor(linearRgb(hex))
 }
 
+/** Display color (linear RGB) of a region mesh: its table color as on a surface, faded when another region is selected. */
+export function regionColor(hex: string, faded: boolean): Rgb {
+  const rgb = displayRgb(hex)
+  if (!faded) return rgb
+  const dim = linearRgb(DIM_COLOR)
+  return rgb.map((v, i) => v * (1 - DIM_MIX) + dim[i] * DIM_MIX) as Rgb
+}
+
 /** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
 export const BORDER_SHADE = 0.55
 
@@ -415,6 +423,29 @@ export function nearestVertex(
 }
 
 /**
+ * Checks one region mesh of a volume atlas: it must have finite vertices and triangles that refer
+ * to them, and a left or right region must have its mean x on that side. A region without a
+ * hemisphere may lie anywhere.
+ */
+export function checkRegionMesh(hemi: Hemi | null, positions: PositionAccessor & { count: number }, triangles: ArrayLike<number>, where: string): void {
+  if (positions.count === 0 || triangles.length === 0) throw new DataError(`${where} is an empty mesh`)
+  let sum = 0
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i)
+    if (!Number.isFinite(x + positions.getY(i) + positions.getZ(i))) throw new DataError(`${where} has a vertex that is not a finite number`)
+    sum += x
+  }
+  if (triangles.length % 3 !== 0) throw new DataError(`${where} has an incomplete triangle`)
+  for (let i = 0; i < triangles.length; i++) {
+    if (!(triangles[i] < positions.count)) throw new DataError(`${where} has a triangle pointing outside its vertices`)
+  }
+  const meanX = sum / positions.count
+  if (hemi !== null && (hemi === 'L' ? !(meanX < 0) : !(meanX > 0))) {
+    throw new DataError(`${where}: the ${hemi} region has mean x ${meanX.toFixed(1)}, on the wrong side; the mesh files may be swapped`)
+  }
+}
+
+/**
  * Midthickness surfaces keep the left hemisphere at negative x and the right at positive x,
  * so a mean x on the wrong side means the mesh files are swapped. Inflated surfaces are not
  * checked: their placement is not fixed by convention.
@@ -445,14 +476,26 @@ export function crossCheckCatalog(catalog: Catalog, atlasKey: string, table: Lab
   }
 }
 
-/** The surface atlas to draw: the requested one when the catalog lists it, else the first. */
+/** The atlases the viewer can draw, in catalog order: every surface atlas and volume atlas. */
+export function drawableAtlases(catalog: Catalog): CatalogAtlas[] {
+  return catalog.atlases.filter((atlas) => atlas.kind === 'volume' || atlas.template !== null)
+}
+
+/**
+ * The template whose midthickness surface outlines the brain around a volume atlas: that of the
+ * first surface atlas in the same coordinate space, or null when no surface atlas shares it.
+ */
+export function shellTemplate(catalog: Catalog, volume: CatalogAtlas): string | null {
+  if (volume.space === '') return null
+  return surfaceAtlases(catalog).find((atlas) => atlas.space === volume.space)?.template ?? null
+}
+
+/** The atlas to draw: the requested one when the catalog lists it, else the first surface atlas. */
 export function chooseAtlas(catalog: Catalog, requested: string | null): { atlas: CatalogAtlas; note: string | null } {
   const surfaces = surfaceAtlases(catalog)
   const first = surfaces[0]
   if (requested === null) return { atlas: first, note: null }
-  const match = surfaces.find((atlas) => atlas.key === requested)
+  const match = drawableAtlases(catalog).find((atlas) => atlas.key === requested)
   if (match) return { atlas: match, note: null }
-  const known = catalog.atlases.find((atlas) => atlas.key === requested)
-  const why = known ? `${requested} is a ${known.kind} atlas, not drawn on the surface` : `${requested} is not in this data folder`
-  return { atlas: first, note: `Atlas from the link: ${why}; showing ${first.key}.` }
+  return { atlas: first, note: `Atlas from the link: ${requested} is not in this data folder; showing ${first.key}.` }
 }

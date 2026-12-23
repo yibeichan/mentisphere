@@ -13,6 +13,9 @@ vi.mock('./loadScene', () => ({
     (atlas: CatalogAtlas, surface: string) =>
       new Promise<SurfaceScene>((resolve, reject) => loads.push({ key: `${atlas.key}|${surface}`, resolve, reject })),
   ),
+  loadVolumeScene: vi.fn(
+    (atlas: CatalogAtlas) => new Promise<SurfaceScene>((resolve, reject) => loads.push({ key: atlas.key, resolve, reject })),
+  ),
   disposeScene: vi.fn((scene: SurfaceScene) => disposed.push((scene as unknown as { tag: string }).tag)),
 }))
 
@@ -56,6 +59,18 @@ describe('data store scene loading', () => {
     void useDataStore.getState().loadScene(atlas('a'), 'inflated')
     void useDataStore.getState().loadScene(atlas('a'), 'inflated')
     expect(loads).toHaveLength(1)
+  })
+
+  it('keeps one scene for a volume atlas whatever the surface, and replaces it like any other', async () => {
+    const volume: CatalogAtlas = { ...atlas('v'), kind: 'volume', template: null }
+    const first = useDataStore.getState().loadScene(volume, 'inflated')
+    loads[0].resolve(scene('V'))
+    await first
+    await useDataStore.getState().loadScene(volume, 'midthickness')
+    expect(loads).toHaveLength(1)
+    expect(useDataStore.getState().scene).toMatchObject({ status: 'ready', key: 'v|volume' })
+    void useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    expect(disposed).toEqual(['V'])
   })
 
   it('disposes the ready scene when another is requested', async () => {

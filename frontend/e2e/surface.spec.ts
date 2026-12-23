@@ -51,13 +51,17 @@ async function waitForSurface(page: Page) {
   await expect.poll(async () => distanceFromBackground(await pixelUpRight(page))).toBeGreaterThan(40)
 }
 
-test('shows the demo banner, the surface atlas switch', async ({ page }) => {
+test('shows the demo banner and the atlas switch', async ({ page }) => {
   await page.goto('/')
 
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('synthetic demo data')
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('docs/DATA.md')
   const atlas = page.getByRole('combobox', { name: 'Atlas' })
-  await expect(atlas.locator('option')).toHaveText(['Demo parcellation (synthetic)', 'Second demo parcellation (synthetic)'])
+  await expect(atlas.locator('option')).toHaveText([
+    'Demo parcellation (synthetic)',
+    'Demo subcortical blobs (synthetic)',
+    'Second demo parcellation (synthetic)',
+  ])
   await expect(page.getByRole('status', { name: 'No data folder' })).toHaveCount(0)
   await waitForSurface(page)
 })
