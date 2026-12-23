@@ -527,13 +527,22 @@ def test_ctrl_c_is_exit_2_without_a_traceback(data, frontend, tmp_path):
     assert os.listdir(out) == []
 
 
-# The canvas is told of a new size 1.5 s late: the asynchronous size observation, made slow.
+# The canvas learns of every size after its first one late: 1.5 s later, or, while `window.held` is a
+# list, not before the test runs what is in it.
 LATE_RESIZE = """
   const Observer = window.ResizeObserver
   window.ResizeObserver = class extends Observer {
-    constructor(callback) { super((...args) => setTimeout(() => callback(...args), 1500)) }
+    constructor(callback) {
+      let first = true
+      super((...args) => {
+        const tell = () => callback(...args)
+        if (first) { first = false; tell() } else if (window.held) window.held.push(tell)
+        else setTimeout(tell, 1500)
+      })
+    }
   }
 """
+RELEASE = "() => { const held = window.held; window.held = null; held.forEach((tell) => tell()) }"
 CANVAS_FILLS = """() => { const canvas = document.querySelector('canvas')
   const a = canvas.getBoundingClientRect(), b = canvas.parentElement.parentElement.getBoundingClientRect()
   return [a.width, a.height, b.width, b.height] }"""
@@ -552,10 +561,12 @@ def test_no_picture_before_the_canvas_has_the_size_of_its_container(data, fronte
         if change == "after the scene was drawn":
             await page.wait_for_function(snap._SETTLED)
             # Read in the same task as the change: no frame and no event in between.
-            states.append((await page.evaluate(f"() => {{ {ADD_BANNER}; return ({snap._READ})() }}"))["state"])
+            changed = f"() => {{ window.held = []; {ADD_BANNER}; return ({snap._READ})() }}"
+            states.append((await page.evaluate(changed))["state"])
             for _ in range(3):
                 await page.evaluate(FRAMES)
             states.append(await page.evaluate("() => document.getElementById('menti-scene').dataset.state"))
+            await page.evaluate(RELEASE)
         screenshot = page.screenshot
 
         async def measured(**kwargs):
