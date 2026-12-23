@@ -121,6 +121,10 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
 
+The viewer does not draw volume atlases yet. A link for a `tians4` region (`atlas=tians4`) is
+printed without a warning; the viewer then says that `tians4` is a volume atlas, not drawn on
+the surface, and shows the first surface atlas.
+
 ## serve
 
 `menti serve [--data DIR] [--frontend DIR] [--host 127.0.0.1] [--port 8765] [--uds PATH] [--allow-remote]`

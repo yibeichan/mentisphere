@@ -3,13 +3,13 @@
 
 Reads the Melbourne Subcortex Atlas (Tian 2020) files: a NIfTI label volume, a text file
 whose line n names label n, and a text file whose line n is the center of label n. Every
-check runs before anything is written.
+check runs before anything is written. No file confirms which name belongs to which label:
+the name order rests on the pinned checksum of the name file.
 """
 
 from __future__ import annotations
 
 import gzip
-import itertools
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,9 +22,13 @@ from .mesh import enclosed_volume, is_closed, label_mesh
 HEMIS = ("L", "R")
 SUFFIXES = {"L": "-lh", "R": "-rh"}
 _AFFINE_TOLERANCE = 1e-6
-# candidate colors: an sRGB grid, kept to OKLab lightness in this range (not too dark or pale)
-_LEVELS = range(0, 256, 15)
-_LIGHTNESS = (0.57, 0.88)
+# one color per structure, in the order the structures first appear; chosen to be far apart
+PALETTE = (
+    "#ff00ff", "#00ff00", "#008796", "#ffc3c3", "#e11e00", "#784bff", "#a5a500", "#00d2ff", "#c378b4",
+    "#ffd200", "#ff873c", "#87f0b4", "#2d96ff", "#d20096", "#009600", "#ff96ff", "#a56900", "#00c396",
+    "#b4a596", "#b400e1", "#a5a5ff", "#ff4b87", "#00c300", "#b469ff", "#a5d200", "#966978", "#7878c3",
+)
+
 
 @dataclass(frozen=True)
 class VolumeDef:
@@ -78,10 +82,16 @@ def _names(raw: bytes, atlas: VolumeDef) -> list[tuple[str, str]]:
             raise FslrError(f"{where}: duplicate label name {label!r}")
         seen.add(label)
         out.append((label, sides[0]))
+    half = atlas.n_labels // 2
     for hemi in HEMIS:
         count = sum(1 for _, h in out if h == hemi)
-        if count != atlas.n_labels // 2:
-            raise FslrError(f"{where}: {count} {hemi} labels, expected {atlas.n_labels // 2}")
+        if count != half:
+            raise FslrError(f"{where}: {count} {hemi} labels, expected {half}")
+    # the upstream order lists the structures of one side and then, in the same order, the other
+    for number, ((first, _), (second, _)) in enumerate(zip(out[:half], out[half:], strict=True), start=1):
+        if first.rsplit("-", 1)[0] != second.rsplit("-", 1)[0]:
+            raise FslrError(f"{where}: lines {number} and {number + half} name different structures, "
+                            f"{first!r} and {second!r}")
     return out
 
 
@@ -101,11 +111,13 @@ def _volume(raw: bytes, atlas: VolumeDef) -> tuple[np.ndarray, np.ndarray, tuple
     where = atlas.volume
     try:
         img = nib.Nifti1Image.from_bytes(raw)
+        if img.shape != atlas.shape:  # from the header, before any data is read
+            raise FslrError(f"{where}: grid is {img.shape}, expected {atlas.shape}")
         data = np.asanyarray(img.dataobj)
+    except FslrError:
+        raise
     except Exception as exc:  # nibabel raises several types on a malformed file
-        raise FslrError(f"{where}: not a readable NIfTI-1 file: {exc}") from exc
-    if data.shape != atlas.shape:
-        raise FslrError(f"{where}: grid is {data.shape}, expected {atlas.shape}")
+        raise FslrError(f"{where}: not a readable NIfTI-1 file: {type(exc).__name__}: {exc}") from exc
     affine = np.array(atlas.affine, dtype=np.float64)
     qform, qcode = img.header.get_qform(coded=True)
     for found in [img.affine] + ([qform] if qcode else []):
@@ -120,36 +132,10 @@ def _volume(raw: bytes, atlas: VolumeDef) -> tuple[np.ndarray, np.ndarray, tuple
     return data.astype("<i2"), affine, codes
 
 
-def _oklab(rgb: np.ndarray) -> np.ndarray:
-    """OKLab of sRGB values in 0..1 (n x 3)."""
-    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    lms = np.cbrt(linear @ np.array([[0.4122214708, 0.2119034982, 0.0883024619],
-                                     [0.5363325363, 0.6806995451, 0.2817188376],
-                                     [0.0514459929, 0.1073969566, 0.6299787005]]))
-    return lms @ np.array([[0.2104542553, 1.9779984951, 0.0259040371],
-                           [0.7936177850, -2.4285922050, 0.7827717662],
-                           [-0.0040720468, 0.4505937099, -0.8086757660]])
-
-
 def colors(labels: list[str]) -> list[str]:
-    """One color per label; the left and right label of a structure share it.
-
-    The colors are picked one after another, each as far (in OKLab) from those already
-    picked as the candidates allow, starting with the most saturated candidate.
-    """
+    """One color per label; the left and right label of a structure share it."""
     stems = [label.rsplit("-", 1)[0] for label in labels]
-    structures = list(dict.fromkeys(stems))
-    candidates = np.array(list(itertools.product(_LEVELS, repeat=3)), dtype=np.int64)
-    lab = _oklab(candidates / 255.0)
-    keep = (lab[:, 0] >= _LIGHTNESS[0]) & (lab[:, 0] <= _LIGHTNESS[1])
-    candidates, lab = candidates[keep], lab[keep]
-    pick = int(np.argmax(np.hypot(lab[:, 1], lab[:, 2])))
-    nearest = np.full(len(lab), np.inf)
-    palette = {}
-    for structure in structures:
-        palette[structure] = "#" + "".join(f"{c:02x}" for c in candidates[pick])
-        nearest = np.minimum(nearest, np.linalg.norm(lab - lab[pick], axis=1))
-        pick = int(np.argmax(nearest))
+    palette = dict(zip(dict.fromkeys(stems), PALETTE, strict=False))
     return [palette[stem] for stem in stems]
 
 
@@ -169,13 +155,13 @@ def parse_volume_atlas(volume: bytes, names: bytes, centers: bytes, atlas: Volum
         outward = -world[:, 0] if hemi == "L" else world[:, 0]  # positive on the named side
         if outward.min() < -_AFFINE_TOLERANCE or outward.mean() <= 0:
             raise FslrError(f"{atlas.volume}: label {index} is named {label!r} but has voxels with x from "
-                            f"{world[:, 0].min():g} to {world[:, 0].max():g} mm, on the other side")
+                            f"{world[:, 0].min():g} to {world[:, 0].max():g} mm, which does not match that side")
         center_voxel = inverse[:3, :3] @ listed[index - 1] + inverse[:3, 3]
         if np.abs(voxels.mean(axis=0) - center_voxel).max() > 0.5 + _AFFINE_TOLERANCE:
             found = ", ".join(f"{x:.1f}" for x in world.mean(axis=0))
             raise FslrError(f"{atlas.centers}: line {index} ({label}) is not the center of label {index}, "
-                            f"which is at {found} mm; the names or the volume are in another order or "
-                            "orientation")
+                            f"which is at {found} mm; the volume and the center file number the labels "
+                            "differently or differ in orientation")
         vertices, triangles = label_mesh(mask, affine)
         if not is_closed(triangles) or not enclosed_volume(vertices.astype(np.float64), triangles) > 0:
             raise FslrError(f"label {label}: the mesh is not closed with outward faces")

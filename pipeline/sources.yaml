@@ -290,7 +290,7 @@ sources:
     space: "MNI152NLin6Asym"
     license:
       name: "Melbourne Subcortex Atlas license (MIT-style)"
-      url: https://github.com/yetianmed/subcortex/blob/master/license.txt
+      url: https://github.com/yetianmed/subcortex/blob/dcad93421ea8021d6c5738df0a915a2223cd82aa/license.txt
       local_use: true
       copy_between_own_machines: true
       redistribute: true

@@ -32,10 +32,10 @@ def label_volume():
     return data
 
 
-def nifti(data, affine=AFFINE, qform=None):
+def nifti(data, affine=AFFINE, qform=None, codes=(2, 1)):
     img = nib.Nifti1Image(data, np.array(affine))
-    img.set_sform(np.array(affine), code=2)
-    img.set_qform(np.array(affine if qform is None else qform), code=2)
+    img.set_sform(np.array(affine), code=codes[0])
+    img.set_qform(np.array(affine if qform is None else qform), code=codes[1])
     return img.to_bytes()
 
 
@@ -89,11 +89,14 @@ def test_real_spec_has_the_tian_atlas():
 
 def test_volume_table_meshes_and_catalog(tmp_path):
     out, catalog = build(tmp_path)
-    img = nib.Nifti1Image.from_bytes(gzip.decompress((out / "volumes/sub/MNI152NLin6Asym.nii.gz").read_bytes()))
+    packed = (out / "volumes/sub/MNI152NLin6Asym.nii.gz").read_bytes()
+    assert packed[4:8] == bytes(4)  # no time stamp in the gzip header
+    img = nib.Nifti1Image.from_bytes(gzip.decompress(packed))
     data = np.asanyarray(img.dataobj)
     assert data.dtype == np.int16 and np.array_equal(data, label_volume())
     assert np.array_equal(img.affine, AFFINE)
-    assert (int(img.header["sform_code"]), int(img.header["qform_code"])) == (2, 2)
+    assert (int(img.header["sform_code"]), int(img.header["qform_code"])) == (2, 1)
+    assert img.header.get_xyzt_units()[0] == "mm"
     rows = json.loads((out / "labels/sub/table.json").read_text())
     assert [(r["index"], r["id"], r["name"], r["hemisphere"]) for r in rows] == [
         (3, "sub:A-m1-lh", "A-m1 (L)", "L"), (4, "sub:B-lh", "B (L)", "L"),
@@ -207,13 +210,13 @@ def test_bad_label_names_refused(tmp_path, names, message):
 
 def test_names_with_the_sides_swapped_refused(tmp_path):
     swapped = [n[:-3] + ("-lh" if n.endswith("-rh") else "-rh") for n in NAMES]
-    refused(tmp_path, "on the other side", names=swapped)
+    refused(tmp_path, "does not match that side", names=swapped)
 
 
 def test_one_voxel_on_the_other_side_refused(tmp_path):
     data = label_volume()
     data[6, 6, 6] = 2  # x = -4 in a label named -rh
-    refused(tmp_path, "on the other side", data=data)
+    refused(tmp_path, "does not match that side", data=data)
 
 
 def test_voxels_on_the_midline_are_allowed(tmp_path):
@@ -222,9 +225,43 @@ def test_voxels_on_the_midline_are_allowed(tmp_path):
     build(tmp_path, data=data, center=centers(data))
 
 
-def test_two_names_in_the_wrong_order_refused(tmp_path):
-    refused(tmp_path, "is not the center of label 1", names=["B-rh", "A-m1-rh", "A-m1-lh", "B-lh"],
-            center=("\n".join(centers(label_volume()).decode().split("\n")[i] for i in (1, 0, 2, 3))).encode())
+def test_center_lines_in_another_order_than_the_volume_refused(tmp_path):
+    lines = centers(label_volume()).decode().split("\n")
+    refused(tmp_path, "is not the center of label 1",
+            center="\n".join(lines[i] for i in (1, 0, 2, 3)).encode())
+
+
+def test_names_reordered_on_one_side_only_refused(tmp_path):
+    refused(tmp_path, "lines 1 and 3 name different structures", names=["B-rh", "A-m1-rh", "A-m1-lh", "B-lh"])
+
+
+def test_center_one_voxel_off_refused(tmp_path):
+    lines = centers(label_volume()).decode().split("\n")
+    x, y, z = (float(v) for v in lines[0].split())
+    lines[0] = f"{x:g} {y + 2:g} {z:g}"  # the next voxel along y
+    refused(tmp_path, "is not the center of label 1", center="\n".join(lines).encode())
+
+
+def test_label_wholly_on_the_midline_refused(tmp_path):
+    data = label_volume()
+    data[data == 2] = 0
+    data[4, 5:7, 2] = 2  # every voxel at x = 0
+    refused(tmp_path, "does not match that side", data=data, center=centers(data))
+
+
+def test_affine_a_thousandth_of_a_millimeter_off_refused(tmp_path):
+    moved = np.array(AFFINE)
+    moved[2, 3] += 0.001
+    refused(tmp_path, "affine is", volume=nifti(label_volume(), affine=moved))
+
+
+def test_grid_is_checked_before_the_data_is_read(tmp_path):
+    cut_short = nifti(label_volume()[:-1])[:400]  # a full header and almost no data
+    refused(tmp_path, "grid is", volume=cut_short)
+
+
+def test_truncated_data_is_refused_with_the_reason(tmp_path):
+    refused(tmp_path, r"not a readable NIfTI-1 file: \w+", volume=nifti(label_volume())[:400])
 
 
 @pytest.mark.parametrize("center,message", [
@@ -238,4 +275,4 @@ def test_colors_are_distinct_per_structure():
     names = [f"S{i}-{side}" for side in ("rh", "lh") for i in range(27)]
     out = colors(names)
     assert out[:27] == out[27:] and len(set(out)) == 27
-    assert out == colors(names)
+    assert all(len(c) == 7 and int(c[1:], 16) >= 0 for c in out)

@@ -75,6 +75,15 @@ def test_volume_is_the_voxel_volume_and_the_surface_is_smoothed():
     assert radius.std() < 0.3  # mm; the unsmoothed midpoints of this ball give 0.51
 
 
+def test_amount_of_smoothing_is_unchanged():
+    # A recorded value: the spread of the vertex radius of this ball, in mm. It is 0.20172 after
+    # one smoothing iteration fewer, 0.20160 after one more and 0.29 after a single one.
+    grid = np.indices((11, 11, 11)) - 5
+    vertices, _ = label_mesh((grid**2).sum(axis=0) <= 16, AFFINE)
+    radius = np.linalg.norm(vertices - (AFFINE[:3, :3] @ [5, 5, 5] + AFFINE[:3, 3]), axis=1)
+    assert radius.std() == pytest.approx(0.201645, abs=2e-5)
+
+
 def test_same_bytes_on_every_run():
     mask = masks()["random 0"]
     first, second = label_mesh(mask, AFFINE), label_mesh(mask.copy(), AFFINE)
