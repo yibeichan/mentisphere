@@ -257,3 +257,15 @@ def test_missing_browser_says_what_to_install(data, frontend, tmp_path, monkeypa
     assert take(data, frontend, tmp_path / "a.png") == 2
     assert "playwright install chromium" in capsys.readouterr().err
     assert not (tmp_path / "a.png").exists()
+
+
+def test_a_chromium_that_cannot_use_its_sandbox_runs_without_it(frontend):
+    async def launch():
+        async with playwright.async_api.async_playwright() as p:
+            # Takes both sandbox mechanisms away, as on a system that restricts user namespaces.
+            args = [*snap.BROWSER_ARGS, "--disable-namespace-sandbox", "--disable-setuid-sandbox"]
+            browser, sandboxed = await snap._launch(p, args)
+            await browser.close()
+            return sandboxed
+
+    assert asyncio.run(launch()) is False
