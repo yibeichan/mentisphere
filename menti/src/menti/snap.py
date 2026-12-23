@@ -55,7 +55,6 @@ _SANDBOX_FAILURE = re.compile(r"no usable sandbox|sandboxing failed|without --no
 _SETTLED = "() => { const m = document.getElementById('menti-scene'); return !!m && m.dataset.state !== 'loading' }"
 _READ = """() => { const m = document.getElementById('menti-scene');
   return m ? { state: m.dataset.state, problems: JSON.parse(m.dataset.problems), query: m.dataset.query } : null }"""
-_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))"
 _WEBGL = """() => { const c = document.createElement('canvas');
   return !!(c.getContext('webgl2') || c.getContext('webgl')) }"""
 
@@ -138,7 +137,6 @@ async def _drawn(page: Any, state: _Page) -> dict[str, Any]:
     while True:
         await page.wait_for_function(_SETTLED, timeout=0)
         await state.idle.wait()
-        await page.evaluate(_FRAMES)  # let the answers of the last requests reach the screen
         marker = await page.evaluate(_READ)
         if not state.pending and marker and marker["state"] != "loading":
             return marker
