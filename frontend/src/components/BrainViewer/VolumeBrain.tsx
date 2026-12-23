@@ -11,7 +11,7 @@ import { isRegionVisible, visibleHemis } from './viewDirection'
 export const VOLUME_FRAME_MARGIN = 1.5
 
 const SHELL_OPACITY = 0.22
-const HIDDEN_PART_OPACITY = 0.4
+const HIDDEN_PART_OPACITY = 0.6
 
 /** Pointer travel in pixels above which a press and release is a drag, as for surfaces. */
 const CLICK_TRAVEL = 2

@@ -283,12 +283,15 @@ function displayRgb(hex: string): Rgb {
   return liftToFloor(linearRgb(hex))
 }
 
+/** Meshes fade further than parcels: a selected region may be small, muted in color and partly covered. */
+const MESH_DIM_MIX = 0.85
+
 /** Display color (linear RGB) of a region mesh: its table color as on a surface, faded when another region is selected. */
 export function regionColor(hex: string, faded: boolean): Rgb {
   const rgb = displayRgb(hex)
   if (!faded) return rgb
   const dim = linearRgb(DIM_COLOR)
-  return rgb.map((v, i) => v * (1 - DIM_MIX) + dim[i] * DIM_MIX) as Rgb
+  return rgb.map((v, i) => v * (1 - MESH_DIM_MIX) + dim[i] * MESH_DIM_MIX) as Rgb
 }
 
 /** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
