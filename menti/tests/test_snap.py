@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import os
 import re
@@ -229,3 +230,22 @@ def test_the_sandbox_is_turned_off_only_when_chromium_needs_it():
 ])
 def test_launch_errors_say_what_to_install(error, message):
     assert message in str(snap._launch_error(RuntimeError(error)))
+
+
+@pytest.mark.parametrize("step", ["mkstemp", "fsync", "link"])
+def test_a_full_disk_leaves_no_file(demo, dist, shots, tmp_path, monkeypatch, capsys, step):
+    def full(*a, **kw):
+        raise OSError(errno.EDQUOT, "Disk quota exceeded")
+
+    out_dir = tmp_path / "shots"
+    out_dir.mkdir()
+    if step == "mkstemp":
+        monkeypatch.setattr(snap.tempfile, "mkstemp", full)
+    elif step == "fsync":  # the bytes are written but cannot be stored
+        monkeypatch.setattr(os, "fsync", full)
+    else:  # neither a hard link nor a rename can add the name
+        monkeypatch.setattr(os, "link", full)
+        monkeypatch.setattr(os, "replace", full)
+    assert run(demo, dist, out_dir / "a.png") == 2
+    assert "Disk quota exceeded" in capsys.readouterr().err
+    assert os.listdir(out_dir) == []
