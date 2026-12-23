@@ -59,7 +59,8 @@ function Region({ region, selected, faded, onPick }: RegionProps) {
  * A volume atlas: one opaque mesh per region inside a translucent shell. The shell is drawn in two
  * passes after the meshes, first its depth alone and then its color, so only its nearest layer is
  * blended: a folded surface does not pile up into an opaque one and needs no sorting. It has no
- * click handler, so clicks reach the meshes behind it.
+ * click handler, so clicks reach the meshes behind it. With one layer blended, three.js need not
+ * draw back and front faces separately (forceSinglePass), which makes a frame faster.
  */
 function VolumeBrain({ scene }: { scene: VolumeScene }) {
   const ids = useBrainStore((state) => state.ids)
@@ -91,13 +92,14 @@ function VolumeBrain({ scene }: { scene: VolumeScene }) {
         ? visibleHemis(view, hemi).map((h) => (
             <group key={h} name={`shell-${h}`}>
               <mesh geometry={scene.shell![h].geometry} renderOrder={2}>
-                <meshBasicMaterial transparent colorWrite={false} side={DoubleSide} />
+                <meshBasicMaterial transparent colorWrite={false} side={DoubleSide} forceSinglePass />
               </mesh>
               <mesh geometry={scene.shell![h].geometry} renderOrder={3}>
                 <meshStandardMaterial
                   color={NEUTRAL_COLOR}
                   transparent
                   opacity={SHELL_OPACITY}
+                  forceSinglePass
                   depthWrite={false}
                   side={DoubleSide}
                   roughness={0.85}

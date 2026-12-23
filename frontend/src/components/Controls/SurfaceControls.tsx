@@ -86,7 +86,7 @@ function SurfaceControls() {
           ))}
           {volume ? (
             <span id="surface-not-used" className="px-2 text-xs text-slate-600">
-              not used for volume atlases
+              not used here
             </span>
           ) : null}
         </div>

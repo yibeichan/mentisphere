@@ -10,6 +10,11 @@ import { PNG } from 'pngjs'
 test.describe.configure({ timeout: 120_000 })
 const expect = baseExpect.configure({ timeout: 30_000 })
 
+// The page may repeat a request that a test has already seen answered (StrictMode runs effects twice).
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 const TOP = '/?v=1&atlas=demo-sub&view=superior'
 
 type BlobColor = 'red' | 'green' | 'blue'
@@ -185,8 +190,8 @@ test('switching between surface and volume atlases keeps the surface choice and 
     await waitForMeshes(page)
     await expect(midthickness).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Inflated', exact: true })).toBeDisabled()
-    await expect(page.getByRole('group', { name: 'Surface' })).toContainText('not used for volume atlases')
-    await expect(page.getByRole('group', { name: 'Surface' })).toHaveAccessibleDescription('not used for volume atlases')
+    await expect(page.getByRole('group', { name: 'Surface' })).toContainText('not used here')
+    await expect(page.getByRole('group', { name: 'Surface' })).toHaveAccessibleDescription('not used here')
     expect(new URL(page.url()).searchParams.get('surface')).toBe('midthickness')
     if (round === 0) await clickBlob(page, 'blue')
     await expect.poll(() => ids(page)).toBe('demo:R_8,demo-sub:blob_3')

@@ -6,6 +6,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PNG } from 'pngjs'
 
+// The page may repeat a request that a test has already seen answered (StrictMode runs effects twice).
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 const RIGHT = '/?v=1&atlas=demo&hemi=right&view=lateral&surface=inflated'
 const LEFT = '/?v=1&atlas=demo&hemi=left&view=lateral&surface=inflated'
 
