@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Color, DoubleSide, FrontSide, GreaterDepth } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { NEUTRAL_COLOR, regionColor, selectedIndices } from '@/data/surfaceData'
-import type { RegionMesh, VolumeScene } from '@/data/loadScene'
+import { disposeScene, type RegionMesh, type VolumeScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
 import { isRegionVisible, visibleHemis } from './viewDirection'
 
@@ -67,6 +67,8 @@ function VolumeBrain({ scene }: { scene: VolumeScene }) {
   const view = useBrainStore((state) => state.view)
   const selectAtlasRegion = useBrainStore((state) => state.selectAtlasRegion)
   const selected = useMemo(() => selectedIndices(ids, scene.table), [ids, scene.table])
+  // Freed once the meshes are gone: a frame drawn before that would upload the geometries again.
+  useEffect(() => () => disposeScene(scene), [scene])
   const onPick = (id: string) => selectAtlasRegion(scene.atlas.key, id)
 
   return (

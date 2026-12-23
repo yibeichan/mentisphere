@@ -33,7 +33,10 @@ interface DataStore {
 /** A volume atlas has one scene whatever the URL's surface is, so changing it does not reload the meshes. */
 export const sceneKey = (atlas: CatalogAtlas, surface: Surface) => `${atlas.key}|${atlas.kind === 'volume' ? 'volume' : surface}`
 
-let latestScene = ''
+/** Counts the loads that were started. Only the newest one may set the scene, whether it succeeds or fails. */
+let generation = 0
+/** Tells the load that is no longer wanted to start no further requests. */
+let abandon = new AbortController()
 
 export const useDataStore = create<DataStore>((set, get) => ({
   index: { status: 'loading' },
@@ -57,22 +60,22 @@ export const useDataStore = create<DataStore>((set, get) => ({
     if ((current.status === 'ready' || current.status === 'loading' || current.status === 'error') && current.key === key) return
     const index = get().index
     if (index.status !== 'ready') return
-    latestScene = key
+    const mine = ++generation
+    abandon.abort()
+    abandon = new AbortController()
+    const { signal } = abandon
     if (current.status === 'ready') disposeScene(current.scene)
     set({ scene: { status: 'loading', key } })
     try {
       const scene =
-        atlas.kind === 'volume' ? await loadVolumeScene(atlas, index.catalog) : await loadScene(atlas, surface, index.catalog)
-      if (latestScene !== key) {
+        atlas.kind === 'volume' ? await loadVolumeScene(atlas, index.catalog, signal) : await loadScene(atlas, surface, index.catalog)
+      if (mine !== generation) {
         disposeScene(scene)
         return
       }
-      // A load of the same key that started earlier may have finished first: free what it built.
-      const settled = get().scene
-      if (settled.status === 'ready') disposeScene(settled.scene)
       set({ scene: { status: 'ready', key, scene } })
     } catch (error) {
-      if (latestScene !== key) return
+      if (mine !== generation) return
       set({
         scene: {
           status: 'error',

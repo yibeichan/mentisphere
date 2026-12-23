@@ -4,7 +4,7 @@ import { DoubleSide } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { applyHighlight, nearestVertex, selectedIndices, type Hemi } from '@/data/surfaceData'
 import { visibleHemis } from './viewDirection'
-import type { HemiScene, SurfaceScene } from '@/data/loadScene'
+import { disposeScene, type HemiScene, type SurfaceScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
 
 /** Pointer travel in pixels above which a press and release is a drag; the canvas uses the same limit for background clicks. */
@@ -46,6 +46,8 @@ function SurfaceBrain({ scene }: { scene: SurfaceScene }) {
   const view = useBrainStore((state) => state.view)
   const selectAtlasRegion = useBrainStore((state) => state.selectAtlasRegion)
   const selected = useMemo(() => selectedIndices(ids, scene.table), [ids, scene.table])
+  // Freed once the meshes are gone: a frame drawn before that would upload the geometries again.
+  useEffect(() => () => disposeScene(scene), [scene])
 
   const onPick = (pickedHemi: Hemi, vertex: number) => {
     const label = scene.hemis[pickedHemi].labels[vertex]

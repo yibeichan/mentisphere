@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { drawableAtlases } from '@/data/surfaceData'
+import { drawableAtlases, shellTemplate } from '@/data/surfaceData'
 import { useAvailableSurfaces } from '@/data/useAvailableSurfaces'
 import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
@@ -32,7 +32,10 @@ const button = (active: boolean, activeClass: string) =>
 
 function SurfaceControls() {
   const source = useSurfaceSource()
-  const available = useAvailableSurfaces(source?.atlas.template ?? '')
+  const available = useAvailableSurfaces(
+    // A volume atlas shows the same buttons, disabled, as the surface atlases of its shell.
+    source?.atlas.template ?? (source ? shellTemplate(source.catalog, source.atlas) : null) ?? '',
+  )
   const view = useBrainStore((state) => state.view)
   const hemi = useBrainStore((state) => state.hemi)
   const surface = useBrainStore((state) => state.surface)
@@ -64,10 +67,10 @@ function SurfaceControls() {
           </select>
         </label>
         <div
-          className={`${group} ${volume ? 'flex items-center opacity-60' : ''}`}
+          className={`${group} ${volume ? 'flex items-center' : ''}`}
           role="group"
           aria-label="Surface"
-          title={volume ? 'The surface choice does not apply to a volume atlas' : undefined}
+          aria-describedby={volume ? 'surface-not-used' : undefined}
         >
           {surfaces.filter((item) => available.has(item.id)).map((item) => (
             <button
@@ -75,13 +78,17 @@ function SurfaceControls() {
               type="button"
               disabled={volume}
               aria-pressed={!volume && surface === item.id}
-              className={button(!volume && surface === item.id, 'bg-slate-950 text-white')}
+              className={`${button(!volume && surface === item.id, 'bg-slate-950 text-white')} disabled:opacity-60`}
               onClick={() => setSurface(item.id)}
             >
               {item.label}
             </button>
           ))}
-          {volume ? <span className="px-2 text-xs text-slate-600">not used here</span> : null}
+          {volume ? (
+            <span id="surface-not-used" className="px-2 text-xs text-slate-600">
+              not used for volume atlases
+            </span>
+          ) : null}
         </div>
         <div className={group} role="group" aria-label="Hemisphere">
           {hemis.map((item) => (

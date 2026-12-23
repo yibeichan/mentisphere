@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SurfaceScene } from './loadScene'
 import type { Catalog, CatalogAtlas } from './surfaceData'
 
-const loads: Array<{ key: string; resolve: (scene: SurfaceScene) => void; reject: (error: Error) => void }> = []
+const loads: Array<{ key: string; signal?: AbortSignal; resolve: (scene: SurfaceScene) => void; reject: (error: Error) => void }> = []
 const disposed: string[] = []
 
 vi.mock('./loadScene', () => ({
@@ -14,7 +14,8 @@ vi.mock('./loadScene', () => ({
       new Promise<SurfaceScene>((resolve, reject) => loads.push({ key: `${atlas.key}|${surface}`, resolve, reject })),
   ),
   loadVolumeScene: vi.fn(
-    (atlas: CatalogAtlas) => new Promise<SurfaceScene>((resolve, reject) => loads.push({ key: atlas.key, resolve, reject })),
+    (atlas: CatalogAtlas, _catalog: unknown, signal: AbortSignal) =>
+      new Promise<SurfaceScene>((resolve, reject) => loads.push({ key: atlas.key, signal, resolve, reject })),
   ),
   disposeScene: vi.fn((scene: SurfaceScene) => disposed.push((scene as unknown as { tag: string }).tag)),
 }))
@@ -59,6 +60,26 @@ describe('data store scene loading', () => {
     void useDataStore.getState().loadScene(atlas('a'), 'inflated')
     void useDataStore.getState().loadScene(atlas('a'), 'inflated')
     expect(loads).toHaveLength(1)
+  })
+
+  it('ignores the late failure of an older load of the same atlas after A, B, A', async () => {
+    const a1 = useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    void useDataStore.getState().loadScene(atlas('b'), 'inflated')
+    const a2 = useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    loads[2].resolve(scene('A2'))
+    await a2
+    loads[0].reject(new DataError('could not load /data/x (HTTP 500)', true))
+    await a1
+    expect(useDataStore.getState().scene).toMatchObject({ status: 'ready', key: 'a|inflated' })
+    expect(disposed).toEqual([])
+  })
+
+  it('tells a volume load that is left to stop', async () => {
+    const volume: CatalogAtlas = { ...atlas('v'), kind: 'volume', template: null }
+    void useDataStore.getState().loadScene(volume, 'inflated')
+    expect(loads[0].signal?.aborted).toBe(false)
+    void useDataStore.getState().loadScene(atlas('a'), 'inflated')
+    expect(loads[0].signal?.aborted).toBe(true)
   })
 
   it('keeps one scene for a volume atlas whatever the surface, and replaces it like any other', async () => {

@@ -2,8 +2,13 @@
 // The demo volume atlas `demo-sub`: three blobs, blob_1 on the left (red), blob_2 on the right
 // (green) and blob_3 on the midline without a hemisphere (blue), inside the demo midthickness
 // shell. Seen from the top, screen right is +x and screen up is anterior, so all three show.
-import { expect, test, type Page } from '@playwright/test'
+import { expect as baseExpect, test, type Page } from '@playwright/test'
 import { PNG } from 'pngjs'
+
+// A translucent shell over the whole canvas is slow to draw in software WebGL, much more so on a
+// busy machine, so these tests wait longer than the others.
+test.describe.configure({ timeout: 120_000 })
+const expect = baseExpect.configure({ timeout: 30_000 })
 
 const TOP = '/?v=1&atlas=demo-sub&view=superior'
 
@@ -180,7 +185,8 @@ test('switching between surface and volume atlases keeps the surface choice and 
     await waitForMeshes(page)
     await expect(midthickness).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Inflated', exact: true })).toBeDisabled()
-    await expect(page.getByRole('group', { name: 'Surface' })).toContainText('not used here')
+    await expect(page.getByRole('group', { name: 'Surface' })).toContainText('not used for volume atlases')
+    await expect(page.getByRole('group', { name: 'Surface' })).toHaveAccessibleDescription('not used for volume atlases')
     expect(new URL(page.url()).searchParams.get('surface')).toBe('midthickness')
     if (round === 0) await clickBlob(page, 'blue')
     await expect.poll(() => ids(page)).toBe('demo:R_8,demo-sub:blob_3')
@@ -248,4 +254,81 @@ test('a volume atlas whose table disagrees with the catalog is refused', async (
   await page.goto(TOP)
   await expect(page.getByRole('alert')).toContainText('disagree about demo-sub:blob_1')
   expect(await drawn(page)).toBe(0)
+})
+
+test('a click where two meshes overlap selects the near one', async ({ page }) => {
+  // Seen from the right, blob_1 lies almost wholly behind blob_2.
+  await page.goto('/?v=1&atlas=demo-sub')
+  await waitForMeshes(page, 'green')
+  await clickBlob(page, 'green')
+  await expect(page.locator('aside code')).toHaveText('demo-sub:blob_2')
+  await expect.poll(() => ids(page)).toBe('demo-sub:blob_2')
+})
+
+test('a drag that starts on a mesh does not select it', async ({ page }) => {
+  // The faded blob_3 is found by where the unfaded view has it.
+  await page.goto(TOP)
+  await waitForMeshes(page)
+  const blue = await find(page, 'blue')
+  await page.goto(`${TOP}&ids=demo-sub:blob_1`)
+  await expect(page.locator('aside code')).toHaveText('demo-sub:blob_1')
+  await waitForMeshes(page, 'red')
+  // A short drag: the mesh is still under the pointer when the button is released.
+  await page.mouse.move(blue.x, blue.y)
+  await page.mouse.down()
+  await page.mouse.move(blue.x + 8, blue.y, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  expect(ids(page)).toBe('demo-sub:blob_1')
+  await expect(page.locator('aside code')).toHaveText('demo-sub:blob_1')
+})
+
+test('a volume atlas offers the same surface buttons as the atlases of its shell, disabled', async ({ page }) => {
+  await page.route('**/data/surfaces/demo-surf/*.veryinflated.glb', (route) => route.fulfill({ status: 200, body: '' }))
+  await page.goto(TOP)
+  await expect(page.getByRole('button', { name: 'Very inflated' })).toBeDisabled()
+})
+
+/** GPU buffers that exist now: counted at the WebGL calls, so it holds whatever the app says it freed. */
+async function countBuffers(page: Page) {
+  await page.addInitScript(() => {
+    const live = new Set<WebGLBuffer>()
+    const proto = WebGL2RenderingContext.prototype
+    const { createBuffer, deleteBuffer } = proto
+    proto.createBuffer = function () {
+      const buffer = createBuffer.call(this)
+      live.add(buffer)
+      return buffer
+    }
+    proto.deleteBuffer = function (buffer) {
+      if (buffer) live.delete(buffer)
+      deleteBuffer.call(this, buffer)
+    }
+    Object.assign(window, { liveBuffers: () => live.size })
+  })
+}
+
+test('switching atlases again and again leaves no geometry behind', async ({ page }) => {
+  await countBuffers(page)
+  const buffers = () => page.evaluate(() => (window as unknown as { liveBuffers: () => number }).liveBuffers())
+  await page.goto('/?v=1&atlas=demo&view=superior')
+  const atlas = page.getByRole('combobox', { name: 'Atlas' })
+  const counts: Record<string, number[]> = { demo: [], 'demo-sub': [], demo2: [] }
+
+  async function show(key: string) {
+    await atlas.selectOption(key)
+    await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
+    if (key === 'demo-sub') await waitForMeshes(page)
+    // Let the frames after the switch be drawn: they are when buffers are uploaded and freed.
+    await page.waitForTimeout(700)
+    counts[key].push(await buffers())
+  }
+
+  await expect(atlas).toBeVisible()
+  for (let round = 0; round < 3; round++) for (const key of ['demo', 'demo-sub', 'demo2']) await show(key)
+
+  for (const key of Object.keys(counts)) {
+    expect(counts[key][0], key).toBeGreaterThan(0)
+    expect(counts[key], key).toEqual([counts[key][0], counts[key][0], counts[key][0]])
+  }
 })

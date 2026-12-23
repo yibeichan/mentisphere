@@ -437,3 +437,16 @@ describe('regionColor', () => {
     expect(faded[1]).toBeGreaterThan(full[1] + 0.3)
   })
 })
+
+describe('catalog centroids', () => {
+  const catalog = (centroid: unknown) => ({
+    layout_version: 0,
+    atlases: [],
+    regions: [{ id: 'a:x', atlas: 'a', label: 'x', index: 1, name: 'n', hemisphere: null, centroid }],
+  })
+  it('reads a centroid, allows none and refuses a malformed one', () => {
+    expect(parseCatalog(catalog([1, -2, 3.5])).regions[0].centroid).toEqual([1, -2, 3.5])
+    expect(parseCatalog(catalog(null)).regions[0].centroid).toBeUndefined()
+    for (const bad of [[1, 2], [1, 2, '3'], 'x']) expect(() => parseCatalog(catalog(bad))).toThrow(/centroid of a:x/)
+  })
+})

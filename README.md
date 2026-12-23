@@ -20,7 +20,7 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 Planned, on top of the viewer:
 
 - fsaverage cortical surfaces and more atlases: Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain and Brodmann. The fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built already.
-- Building real subcortical meshes, including the Tian S4 subcortical atlas; the viewer draws volume atlases already.
+- More subcortical atlases built from licensed sources (the viewer already draws the volume atlases a data folder holds).
 - A command-line tool, `menti`, with `resolve`, `at`, `show`, `snap` and `serve`: it resolves region names and coordinates to atlas parcels and produces links and snapshots of exact views.
 - Overlays of your own result files, read from local paths.
 - Function information only from cited sources.

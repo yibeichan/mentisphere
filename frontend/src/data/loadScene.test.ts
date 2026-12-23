@@ -387,7 +387,7 @@ describe('loadVolumeScene', () => {
   })
 
   it('refuses a mesh on the wrong side for its hemisphere', async () => {
-    for (const [label, x0, message] of [['a', 10, /the L region has mean x 11.5, on the wrong side/], ['b', -10, /the R region .* wrong side/]] as const) {
+    for (const [label, x0, message] of [['a', 10, /the L region vol:a has mean x 11.5, on the wrong side/], ['b', -10, /the R region vol:b .* wrong side/]] as const) {
       serve({ ...files(), [`subcortex/vol/${label}.glb`]: glb(x0) })
       await expect(loadVolumeScene(volume, withRows(rows))).rejects.toThrow(message)
     }
@@ -448,5 +448,80 @@ describe('loadVolumeScene', () => {
     for (const region of scene.regions) region.geometry.addEventListener('dispose', () => (freed += 1))
     disposeScene(scene)
     expect(freed).toBe(20)
+  })
+
+  it('disposes the shell with the region meshes', async () => {
+    serve(files())
+    const scene = await loadVolumeScene(volume, withRows(rows))
+    let freed = 0
+    const parts = [...scene.regions, scene.shell!.L, scene.shell!.R]
+    for (const part of parts) part.geometry.addEventListener('dispose', () => (freed += 1))
+    disposeScene(scene)
+    expect(freed).toBe(5)
+  })
+
+  const many = Array.from({ length: 20 }, (_, i) => ({ index: i + 1, label: `r${i}`, id: `vol:r${i}`, name: `R${i}`, hemisphere: null, color: '#000000' }))
+
+  /** Serves the twenty-region table and answers each mesh request with `mesh`, which gets the request's number. */
+  function serveMany(mesh: (request: number) => Response): { requests: () => number } {
+    let requests = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith('table.json')) return new Response(JSON.stringify(many))
+        const request = requests++
+        await new Promise((resolve) => setTimeout(resolve, 2))
+        return mesh(request)
+      }),
+    )
+    return { requests: () => requests }
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
+
+  it('starts no further mesh request after one fails', async () => {
+    const served = serveMany((request) => (request === 0 ? new Response('not found', { status: 404 }) : new Response(glb(0))))
+    await expect(loadVolumeScene({ ...volume, space: 'elsewhere' }, withRows(many))).rejects.toThrow(/vol:r0 is not in the data folder/)
+    await settle()
+    expect(served.requests()).toBe(MESH_CONCURRENCY)
+  })
+
+  it('starts no further mesh request once the load is abandoned, and does not return a partial scene', async () => {
+    const controller = new AbortController()
+    const served = serveMany(() => {
+      controller.abort()
+      return new Response(glb(0))
+    })
+    await expect(loadVolumeScene({ ...volume, space: 'elsewhere' }, withRows(many), controller.signal)).rejects.toThrow(/abandoned/)
+    await settle()
+    expect(served.requests()).toBe(MESH_CONCURRENCY)
+  })
+
+  // Two left regions; a mesh from `glb(x0)` has its mean at (x0 + 1.5, 0.5, 0).
+  const pair = [
+    { index: 1, label: 'a', id: 'vol:a', name: 'A', hemisphere: 'L', color: '#e6194b' },
+    { index: 2, label: 'b', id: 'vol:b', name: 'B', hemisphere: 'L', color: '#3cb44b' },
+  ] as const
+  const placed = (...centroids: Array<[number, number, number] | undefined>): Catalog => ({
+    ...withRows(pair),
+    regions: withRows(pair).regions.map((region, i) => ({ ...region, centroid: centroids[i] })),
+  })
+  const pairFiles = (a: number, b: number): Files => ({ 'labels/vol/table.json': pair, 'subcortex/vol/a.glb': glb(a), 'subcortex/vol/b.glb': glb(b) })
+  const unshelled = { ...volume, space: 'elsewhere' }
+
+  it('refuses two mesh files swapped within one hemisphere, by the catalog centroids', async () => {
+    const catalog = placed([-28.5, 0.5, 0], [-8.5, 0.5, 0])
+    serve(pairFiles(-30, -10))
+    await expect(loadVolumeScene(unshelled, catalog)).resolves.toBeDefined()
+    serve(pairFiles(-10, -30))
+    await expect(loadVolumeScene(unshelled, catalog)).rejects.toThrow(
+      /the mesh of region vol:(a lies where the catalog puts vol:b|b lies where the catalog puts vol:a)/,
+    )
+  })
+
+  it('does not check the place of a region the catalog gives no centroid', async () => {
+    serve(pairFiles(-10, -30))
+    await expect(loadVolumeScene(unshelled, placed(undefined, undefined))).resolves.toBeDefined()
+    await expect(loadVolumeScene(unshelled, placed([-28.5, 0.5, 0], undefined))).resolves.toBeDefined()
   })
 })
