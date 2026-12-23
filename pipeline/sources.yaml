@@ -286,7 +286,7 @@ sources:
   - key: tians4
     kind: atlas
     name: "Melbourne Subcortex Atlas (Tian 2020), scale IV"
-    version: "unversioned"
+    version: "3T, yetianmed/subcortex commit dcad93421ea8021d6c5738df0a915a2223cd82aa"
     space: "MNI152NLin6Asym"
     license:
       name: "Melbourne Subcortex Atlas license (MIT-style)"
@@ -301,8 +301,16 @@ sources:
       doi: "10.1038/s41593-020-00711-6"
     acquisition:
       mode: fetch
-      url: https://raw.githubusercontent.com/yetianmed/subcortex/master/Group-Parcellation/3T/Subcortex-Only/Tian_Subcortex_S4_3T.nii
-      sha256: null
+      files:
+        - filename: "Tian_Subcortex_S4_3T.nii"
+          url: https://raw.githubusercontent.com/yetianmed/subcortex/dcad93421ea8021d6c5738df0a915a2223cd82aa/Group-Parcellation/3T/Subcortex-Only/Tian_Subcortex_S4_3T.nii
+          sha256: 07346e8a5203147da617995bdeb57c91f61e36dc65c6407bf94d5d87bfc31ce3
+        - filename: "Tian_Subcortex_S4_3T_label.txt"
+          url: https://raw.githubusercontent.com/yetianmed/subcortex/dcad93421ea8021d6c5738df0a915a2223cd82aa/Group-Parcellation/3T/Subcortex-Only/Tian_Subcortex_S4_3T_label.txt
+          sha256: cf83c88cddc3254ced389be1788cd172db4a01cb00f205fdd428804d994b930b
+        - filename: "Tian_Subcortex_S4_3T_COG.txt"
+          url: https://raw.githubusercontent.com/yetianmed/subcortex/dcad93421ea8021d6c5738df0a915a2223cd82aa/Group-Parcellation/3T/Subcortex-Only/Tian_Subcortex_S4_3T_COG.txt
+          sha256: d15c46610bf6a2c43f7c80298720c89bec58bd0c39df9693a3f0f0ba009e6ec2
   - key: tpl-mni152nlin6asym
     kind: template
     name: "MNI152NLin6Asym template (TemplateFlow)"
