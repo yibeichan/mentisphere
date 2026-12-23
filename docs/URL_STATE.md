@@ -111,7 +111,9 @@ is on screen (`menti snap` waits for it). `data-state` is `loading` until frames
 have been rendered, again while a newer view loads, `ready` after that, and `error` when the view cannot
 be shown as asked; `data-problems` is a JSON list of the reasons (no or unusable data, the link notices
 above, an overlay, an atlas the folder cannot draw, a requested id that no hemisphere in sight highlights).
-`data-query` is the query of the view it describes. A new kind of scene reports through the
+`data-query` is the query of the view it describes. With `ready`, `data-size` is the canvas size
+(`[width, height]` in CSS pixels) the view was drawn at: the view is on screen only while the canvas
+container has that size, so a reader compares the two at the moment it reads. A new kind of scene reports through the
 `FrameReport` component.
 
 ## Links from the placeholder viewer

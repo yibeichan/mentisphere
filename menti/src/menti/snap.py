@@ -52,9 +52,18 @@ INSTALL_LIBRARIES = ("Chromium is missing system libraries: run `playwright inst
 
 _SANDBOX_FAILURE = re.compile(r"no usable sandbox|sandboxing failed|without --no-sandbox|setuid sandbox", re.IGNORECASE)
 
-_SETTLED = "() => { const m = document.getElementById('menti-scene'); return !!m && m.dataset.state !== 'loading' }"
-_READ = """() => { const m = document.getElementById('menti-scene');
-  return m ? { state: m.dataset.state, problems: JSON.parse(m.dataset.problems), query: m.dataset.query } : null }"""
+# The readiness marker as it holds now. A view drawn at another size than the canvas container has at
+# this moment is not on screen yet: the canvas learns of a layout change some time after it happens.
+_READ = """() => { const m = document.getElementById('menti-scene')
+  if (!m) return null
+  let state = m.dataset.state
+  if (state === 'ready' && m.dataset.size) {
+    const [width, height] = JSON.parse(m.dataset.size)
+    const box = document.querySelector('canvas')?.parentElement.getBoundingClientRect()
+    if (!box || Math.abs(box.width - width) >= 1 || Math.abs(box.height - height) >= 1) state = 'loading'
+  }
+  return { state, problems: JSON.parse(m.dataset.problems), query: m.dataset.query } }"""
+_SETTLED = f"() => {{ const scene = ({_READ})(); return !!scene && scene.state !== 'loading' }}"
 _WEBGL = """() => { const c = document.createElement('canvas');
   return !!(c.getContext('webgl2') || c.getContext('webgl')) }"""
 

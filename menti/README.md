@@ -143,17 +143,21 @@ with a message, and no file is written:
 
 - a region id whose hemisphere is not in sight: the other side of `--hemi`, a right hemisphere id in
   a medial view with both hemispheres, or a left hemisphere id in a lateral view with both (the right
-  hemisphere covers the left one). The message names the `--hemi` to pass. `show` accepts these;
+  hemisphere covers the left one). The message names the `--hemi` to pass or, for ids on both
+  hemispheres, `--view superior` or one snapshot per hemisphere. `show` accepts these;
 - anything the page would list in its link notice or a banner (ignored parameter, unknown atlas or id),
   missing or unusable data, or a surface the data folder lacks;
 - `--overlay`: the viewer does not draw overlays yet;
 - a page error, a renderer error, no WebGL, a browser crash, or no drawn view within `--timeout`
   seconds (default 60, 1 to 600);
-- a request of the page to somewhere else than the data folder and the app. (A WebSocket of a web
-  worker and WebRTC traffic are stopped by the browser settings and do not fail the snapshot.)
+- a request of the page to somewhere else than the data folder and the app. (A WebSocket of a web or
+  shared worker and WebRTC traffic are stopped by the browser settings and do not fail the snapshot.)
 
 A highlighted region can still face away from the camera (for example an area of the medial wall in a
 lateral view). That is what the link shows, so it is not an error: look at the picture and choose `--view`.
+
+Ending the browser after a timeout can take a few seconds more than `--timeout`, and a browser process
+that no longer responds can take much longer.
 
 The output must end in `.png` and its folder must exist. An existing file is left alone unless
 `--force` is given. The file is written to a temporary name in the same folder and then renamed, so it

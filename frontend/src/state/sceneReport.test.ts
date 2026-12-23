@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
-import { sceneStatus, type SceneReport } from './sceneReport'
+import { fillsContainer, sceneStatus, type SceneReport } from './sceneReport'
 
 const drawn: SceneReport = { key: 'a', drawn: true, problems: [] }
 
@@ -20,5 +20,13 @@ describe('sceneStatus', () => {
     expect(sceneStatus('a', false, 'no data', [], null)).toEqual({ state: 'error', problems: ['no data'] })
     expect(sceneStatus('a', false, null, ['view: unknown'], drawn)).toEqual({ state: 'error', problems: ['view: unknown'] })
     expect(sceneStatus('a', false, null, [], { ...drawn, problems: ['not shown'] })).toEqual({ state: 'error', problems: ['not shown'] })
+  })
+})
+
+describe('fillsContainer', () => {
+  it('is false once the container has another size than the canvas was drawn at', () => {
+    expect(fillsContainer([800, 600], { width: 800.4, height: 600 })).toBe(true)
+    expect(fillsContainer([800, 600], { width: 800, height: 636 })).toBe(false)
+    expect(fillsContainer([800, 600], { width: 799, height: 600 })).toBe(false)
   })
 })

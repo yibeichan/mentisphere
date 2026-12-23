@@ -525,3 +525,52 @@ def test_ctrl_c_is_exit_2_without_a_traceback(data, frontend, tmp_path):
     assert process.returncode == 2, stderr
     assert "menti: error: interrupted" in stderr and "Traceback" not in stderr, stderr
     assert os.listdir(out) == []
+
+
+# The canvas is told of a new size 1.5 s late: the asynchronous size observation, made slow.
+LATE_RESIZE = """
+  const Observer = window.ResizeObserver
+  window.ResizeObserver = class extends Observer {
+    constructor(callback) { super((...args) => setTimeout(() => callback(...args), 1500)) }
+  }
+"""
+CANVAS_FILLS = """() => { const canvas = document.querySelector('canvas')
+  const a = canvas.getBoundingClientRect(), b = canvas.parentElement.parentElement.getBoundingClientRect()
+  return [a.width, a.height, b.width, b.height] }"""
+ADD_BANNER = """const banner = document.createElement('div'); banner.style.height = '60px'
+  document.querySelector('main').prepend(banner)"""
+
+
+@pytest.mark.parametrize("change", ["while loading", "after the scene was drawn"])
+def test_no_picture_before_the_canvas_has_the_size_of_its_container(data, frontend, change):
+    sizes: list[list[float]] = []
+    states: list[str] = []
+
+    async def late(page):
+        await page.add_init_script(LATE_RESIZE)
+        await page.reload()  # the "Loading" banner disappears after the scene arrives
+        if change == "after the scene was drawn":
+            await page.wait_for_function(snap._SETTLED)
+            # Read in the same task as the change: no frame and no event in between.
+            states.append((await page.evaluate(f"() => {{ {ADD_BANNER}; return ({snap._READ})() }}"))["state"])
+            for _ in range(3):
+                await page.evaluate(FRAMES)
+            states.append(await page.evaluate("() => document.getElementById('menti-scene').dataset.state"))
+        screenshot = page.screenshot
+
+        async def measured(**kwargs):
+            sizes.append(await page.evaluate(CANVAS_FILLS))
+            return await screenshot(**kwargs)
+
+        page.screenshot = measured
+
+    capture(data, frontend, "v=1", width=1280, height=800, on_page=late)
+    assert len(sizes) == 1 and sizes[0][:2] == sizes[0][2:], sizes
+    assert states == ([] if change == "while loading" else ["loading", "loading"])
+
+
+def test_ids_on_both_hemispheres_get_one_way_to_see_them(data, frontend, tmp_path, capsys):
+    ids = ["demo:L_2", "demo:R_2"]
+    assert take(data, frontend, tmp_path / "a.png", *ids) == 2
+    assert "--view superior" in capsys.readouterr().err
+    assert take(data, frontend, tmp_path / "a.png", *ids, "--view", "superior") == 0

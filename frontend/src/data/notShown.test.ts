@@ -19,10 +19,10 @@ describe('idsNotShown', () => {
   })
 
   it('names an id on a hidden hemisphere and an id the atlas does not have', () => {
-    const problems = idsNotShown(['a:L_1', 'a:R_1', 'b:X'], table, hemis, ['L'])
+    const problems = idsNotShown(['a:R_1', 'b:X'], table, hemis, ['L'])
     expect(problems).toHaveLength(2)
-    expect(problems[0]).toContain('a:R_1 is not in sight in this view: pass --hemi right')
-    expect(problems[1]).toContain('b:X is not a region')
+    expect(problems[0]).toContain('b:X is not a region')
+    expect(problems[1]).toContain('a:R_1 is not in sight in this view: pass --hemi right')
   })
 })
 
@@ -38,5 +38,25 @@ describe('surfaceHemisInSight', () => {
     }
     expect(surfaceHemisInSight('medial', 'both')).toEqual(['L'])
     expect(surfaceHemisInSight('lateral', 'left')).toEqual(['L'])
+  })
+})
+
+describe('idsNotShown with ids on both hemispheres', () => {
+  it('suggests one way that shows them all, not one hemisphere after the other', () => {
+    for (const inSight of [['R'], ['L']] as const) {
+      const problems = idsNotShown(['a:L_1', 'a:R_1'], table, hemis, inSight)
+      expect(problems).toHaveLength(1)
+      expect(problems[0]).toContain('--view superior')
+      expect(problems[0]).not.toMatch(/pass --hemi/)
+    }
+  })
+
+  it('says nothing when both are in sight', () => {
+    expect(idsNotShown(['a:L_1', 'a:R_1'], table, hemis, surfaceHemisInSight('superior', 'both'))).toEqual([])
+  })
+
+  it('names a vertexless region', () => {
+    const none = { L: { labels: Int32Array.from([0]) }, R: { labels: Int32Array.from([0]) } }
+    expect(idsNotShown(['a:L_1'], table, none, ['L'])[0]).toContain('has no vertex on the drawn surface')
   })
 })

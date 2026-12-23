@@ -12,6 +12,15 @@ export interface SceneReport {
   drawn: boolean
   /** Why the scene cannot be drawn, or what the view asks for and the scene does not show. */
   problems: readonly string[]
+  /** The canvas size in CSS pixels that the scene was drawn at; set together with `drawn`. */
+  size?: CanvasSize
+}
+
+export type CanvasSize = readonly [width: number, height: number]
+
+/** Whether a canvas drawn at `size` still fills a container that measures `box` now. */
+export function fillsContainer(size: CanvasSize, box: { width: number; height: number }): boolean {
+  return Math.abs(box.width - size[0]) < 1 && Math.abs(box.height - size[1]) < 1
 }
 
 export const useSceneReport = create<{ report: SceneReport | null }>(() => ({ report: null }))
@@ -25,6 +34,7 @@ export function viewKey(state: BrainState): string {
 export interface SceneStatus {
   state: 'loading' | 'ready' | 'error'
   problems: readonly string[]
+  size?: CanvasSize
 }
 
 /**
@@ -42,5 +52,5 @@ export function sceneStatus(
   if (indexLoading || report === null || report.key !== key) return { state: 'loading', problems: [] }
   const problems = [...viewProblems, ...report.problems]
   if (problems.length > 0) return { state: 'error', problems }
-  return { state: report.drawn ? 'ready' : 'loading', problems }
+  return report.drawn ? { state: 'ready', problems, size: report.size } : { state: 'loading', problems }
 }
