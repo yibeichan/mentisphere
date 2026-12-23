@@ -286,9 +286,9 @@ def test_the_marker_is_loading_while_a_data_file_is_still_on_its_way(data, front
             await page.route(pattern, lambda route: held.append(route))  # not answered until released
             await action()
             await frames_then_state()
-            await page.unroute(pattern)
             for route in held:
                 await route.fallback()
+            await page.unroute(pattern)
             await page.wait_for_function(snap._SETTLED)
             await frames_then_state()
 
