@@ -13,7 +13,6 @@ function SceneStatus() {
   const failure = index.status === 'error' ? index.message : index.status === 'unavailable' ? `no data: ${index.reason}` : null
   const viewProblems = brain.urlErrors.map((error) => `${error.param}: ${error.message}`)
   if (brain.overlay !== null) viewProblems.push('overlay: the viewer does not draw overlays yet')
-  if (brain.urlWriteError !== null) viewProblems.push(brain.urlWriteError)
   const { state, problems } = sceneStatus(viewKey(brain), index.status === 'loading', failure, viewProblems, report)
   const query = queryOf(brain)
 

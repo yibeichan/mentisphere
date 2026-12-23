@@ -228,9 +228,9 @@ def run_snap(args: argparse.Namespace) -> dict[str, Any]:
     root = resolve_data_dir(getattr(args, "data", None))
     doc = build_show(Data(root), args)
     out = Path(args.out).expanduser().absolute()
-    snapshot(root, Path(args.frontend) if args.frontend else default_frontend_dir(), doc["url"], out,
-             width=args.width, height=args.height, timeout=args.timeout, force=args.force)
-    return {**doc, "path": str(out), "width": args.width, "height": args.height}
+    sandboxed = snapshot(root, Path(args.frontend) if args.frontend else default_frontend_dir(), doc["url"], out,
+                         width=args.width, height=args.height, timeout=args.timeout, force=args.force)
+    return {**doc, "path": str(out), "width": args.width, "height": args.height, "sandboxed": sandboxed}
 
 
 def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
@@ -274,8 +274,10 @@ def main(argv: list[str] | None = None) -> int:
         text = ""
         if as_text:
             text = {"resolve": _text_resolve, "show": lambda d: d["url"], "snap": lambda d: d["path"]}.get(args.command, _text_at)(doc)
-    except Exception as exc:  # any failure is exit 2, never 1 (no match)
-        if not isinstance(exc, MentiError):
+    except (Exception, KeyboardInterrupt) as exc:  # any failure is exit 2, never 1 (no match)
+        if isinstance(exc, KeyboardInterrupt):
+            exc = MentiError("interrupted")
+        elif not isinstance(exc, MentiError):
             if debug_enabled():
                 raise
             exc = MentiError(f"unexpected {type(exc).__name__}: {exc}")

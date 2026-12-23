@@ -8,12 +8,14 @@ MENTI_SNAP_FRONTEND names the built frontend (default: frontend/dist of the chec
 from __future__ import annotations
 
 import asyncio
-import io
 import json
 import os
 import shutil
+import signal
 import socket
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -30,6 +32,7 @@ def unavailable(reason: str) -> None:
 
 
 try:
+    import numpy as np
     import playwright.async_api
     from mentisphere_pipeline.demo import build_demo
     from PIL import Image
@@ -106,16 +109,18 @@ def test_snapshot_shows_the_requested_parcel(data, frontend, tmp_path, capsys):
 
 def test_views_surfaces_and_sizes(data, frontend, tmp_path):
     lateral, medial, mid = (tmp_path / f"{n}.png" for n in ("lateral", "medial", "mid"))
-    assert take(data, frontend, lateral, "demo:L_2", "--width", "800", "--height", "600") == 0
-    assert take(data, frontend, medial, "demo:L_2", "--view", "medial", "--width", "800", "--height", "600") == 0
-    assert take(data, frontend, mid, "demo:L_2", "--surface", "midthickness", "--width", "800", "--height", "600") == 0
-    assert image(lateral).size == (800, 600)
+    args = ["demo:L_2", "--hemi", "left", "--width", "1024", "--height", "700"]
+    assert take(data, frontend, lateral, *args) == 0
+    assert take(data, frontend, medial, *args, "--view", "medial") == 0
+    assert take(data, frontend, mid, *args, "--surface", "midthickness") == 0
+    assert image(lateral).size == (1024, 700)
     assert len({p.read_bytes() for p in (lateral, medial, mid)}) == 3
 
 
 @pytest.mark.parametrize("args,message", [
-    (["demo:R_8", "--hemi", "left"], "not on a drawn hemisphere"),
-    (["demo:R_8", "--view", "medial"], "not on a drawn hemisphere"),
+    (["demo:R_8", "--hemi", "left"], "pass --hemi right"),
+    (["demo:R_8", "--view", "medial"], "pass --hemi right"),
+    (["demo:L_2"], "pass --hemi left"),  # behind the right hemisphere in the default view
     (["--surface", "veryinflated"], "veryinflated surface"),
 ])
 def test_what_cannot_be_shown_leaves_no_file(data, frontend, tmp_path, capsys, args, message):
@@ -176,7 +181,7 @@ def test_browser_crash(data, frontend):
         asyncio.ensure_future(session.send("Page.crash")).add_done_callback(lambda f: f.exception())
         await asyncio.sleep(1)
 
-    with pytest.raises(MentiError, match="crash"):
+    with pytest.raises(MentiError, match="the browser page crashed"):
         capture(data, frontend, "v=1", on_page=crash)
 
 
@@ -194,7 +199,7 @@ def test_the_marker_decides(data, frontend, tmp_path):
     assert capture(data, page_with(tmp_path), "v=1").startswith(b"\x89PNG")
     with pytest.raises(MentiError, match="the page shows"):
         capture(data, page_with(tmp_path, query="v=1&amp;view=medial"), "v=1")
-    with pytest.raises(MentiError, match="timed out after 3 s: the view was not drawn"):
+    with pytest.raises(MentiError, match=r"timed out after 3 s \(raise --timeout.*\): the view was not drawn"):
         capture(data, page_with(tmp_path, state="loading"), "v=1", timeout=3)
     with pytest.raises(MentiError, match="no readiness marker"):
         capture(data, page_with(tmp_path, state=None), "v=1", timeout=3)
@@ -215,19 +220,36 @@ def test_anything_unexpected_on_the_page_is_an_error(data, frontend, tmp_path, s
         capture(data, page_with(tmp_path, script=script), "v=1")
 
 
-def listening_tcp_ports() -> set[int]:
-    """TCP ports on which this process or one of its descendants listens."""
+def process_tree(root: int) -> set[int]:
     parents = {}
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
             parents[int(stat.parent.name)] = int(stat.read_text().rsplit(")", 1)[1].split()[1])
         except OSError:
             pass
-    pids = {os.getpid()}
+    pids = {root}
     while more := {p for p, parent in parents.items() if parent in pids} - pids:
         pids |= more
+    return pids
+
+
+def browser_processes(root: int) -> list[int]:
+    """The main Chromium processes below `root` (not its renderer or GPU processes)."""
+    found = []
+    for pid in process_tree(root):
+        try:
+            command = Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            continue
+        if b"--remote-debugging-pipe" in command and b"--type=" not in command:
+            found.append(pid)
+    return found
+
+
+def listening_tcp_ports() -> set[int]:
+    """TCP ports on which this process or one of its descendants listens."""
     inodes = set()
-    for pid in pids:
+    for pid in process_tree(os.getpid()):
         for fd in Path(f"/proc/{pid}/fd").glob("*"):
             try:
                 inodes.add(os.readlink(fd).removeprefix("socket:[").rstrip("]"))
@@ -303,3 +325,200 @@ def test_the_marker_is_loading_while_a_data_file_is_still_on_its_way(data, front
 
     asyncio.run(snap.capture(gated, "v=1", width=800, height=600, timeout=30, on_page=hold_back))
     assert seen == ["loading", "ready", "loading", "ready"]
+
+
+async def script_done(page):
+    """Wait for a fake page to set `window.done`, then give its packets time to arrive."""
+    await page.wait_for_function("() => window.done === true")
+    await asyncio.sleep(1)
+
+
+def received(sock: socket.socket) -> bool:
+    sock.setblocking(False)
+    try:
+        sock.accept() if sock.type == socket.SOCK_STREAM else sock.recvfrom(2048)
+    except BlockingIOError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("kind", ["script file", "blob"])
+def test_a_worker_web_socket_reaches_nothing(data, frontend, tmp_path, kind):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        code = (f"const s = new WebSocket('ws://127.0.0.1:{listener.getsockname()[1]}/'); "
+                "s.onopen = s.onclose = () => postMessage('over')")
+        source = "'/worker.js'" if kind == "script file" else (
+            f"URL.createObjectURL(new Blob([{json.dumps(code)}], {{type: 'text/javascript'}}))")
+        folder = page_with(tmp_path, script=f"new Worker({source}).onmessage = () => {{ window.done = true }}")
+        (folder / "worker.js").write_text(code)
+        capture(data, folder, "v=1", on_page=script_done)
+        assert not received(listener)
+
+
+def test_web_rtc_reaches_nothing(data, frontend, tmp_path):
+    with socket.socket(type=socket.SOCK_DGRAM) as udp, socket.socket() as tcp:
+        udp.bind(("127.0.0.1", 0))
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen()
+        servers = json.dumps([
+            {"urls": f"stun:127.0.0.1:{udp.getsockname()[1]}"},
+            {"urls": f"turn:127.0.0.1:{tcp.getsockname()[1]}?transport=tcp", "username": "u", "credential": "p"}])
+        script = (f"const pc = new RTCPeerConnection({{iceServers: {servers}}}); pc.createDataChannel('x'); "
+                  "pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') window.done = true }; "
+                  "setTimeout(() => { window.done = true }, 5000); "
+                  "pc.createOffer().then(offer => pc.setLocalDescription(offer))")
+        capture(data, page_with(tmp_path, script=script), "v=1", on_page=script_done)
+        assert not received(udp) and not received(tcp)
+
+
+def test_the_picture_waits_for_requests_that_are_still_open(data, frontend, tmp_path):
+    """The "Very inflated" button appears only when its HEAD requests are answered, after the scene."""
+    full = tmp_path / "data"
+    shutil.copytree(data, full)
+    for file in (full / "surfaces/demo-surf").glob("*.inflated.*"):
+        shutil.copy(file, file.with_name(file.name.replace("inflated", "veryinflated")))
+    app = create_app(full, frontend, frozenset({snap.HOST}))
+
+    async def slow_head(scope, receive, send):
+        if scope["method"] == "HEAD":
+            await asyncio.sleep(2)
+        await app(scope, receive, send)
+
+    options = {"width": 1280, "height": 800, "timeout": 30}
+    quick = asyncio.run(snap.capture(app, "v=1", **options))[0]
+    assert asyncio.run(snap.capture(slow_head, "v=1", **options))[0] == quick
+    # The control: without the button the picture is another one.
+    assert capture(data, frontend, "v=1", width=1280, height=800) != quick
+
+
+def test_ready_comes_after_the_scene_was_drawn(data, frontend):
+    seen: list[list[int]] = []
+    record = """
+      window.draws = 0; window.drawsAtReady = []
+      for (const type of [WebGL2RenderingContext, WebGLRenderingContext]) {
+        const draw = type.prototype.drawElements
+        type.prototype.drawElements = function (...args) { window.draws++; return draw.apply(this, args) }
+      }
+      new MutationObserver(() => {
+        if (document.getElementById('menti-scene')?.dataset.state === 'ready') window.drawsAtReady.push(window.draws)
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] })
+    """
+
+    async def watch(page):
+        await page.add_init_script(record)
+        await page.reload()
+        await page.wait_for_function("() => window.drawsAtReady.length > 0")
+        seen.append(await page.evaluate("() => window.drawsAtReady"))
+
+    capture(data, frontend, "v=1", on_page=watch)
+    assert seen[0][0] >= 2, seen  # both hemispheres, at least once
+
+
+def test_a_context_lost_after_the_scene_was_drawn_is_an_error(data, frontend):
+    async def lose(page):
+        await page.wait_for_function(snap._SETTLED)
+        await page.evaluate("""() => { const c = document.querySelector('canvas')
+          ;(c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext() }""")
+        await page.wait_for_function("() => document.getElementById('menti-scene').dataset.state === 'error'",
+                                     timeout=10_000)
+
+    with pytest.raises(MentiError, match="WebGL context was lost"):
+        capture(data, frontend, "v=1", on_page=lose)
+
+
+def test_a_scene_without_triangles_is_an_error(data, frontend, tmp_path):
+    from mentisphere_pipeline.buildio import write_glb
+
+    empty = tmp_path / "data"
+    shutil.copytree(data, empty)
+    vertices = np.fromfile(empty / "surfaces/demo-surf/L.inflated.coords.bin", dtype="<f4").reshape(-1, 3)
+    for hemi in "LR":
+        write_glb(empty / f"surfaces/demo-surf/{hemi}.inflated.glb", vertices, np.zeros((0, 3), dtype=np.uint32))
+    with pytest.raises(MentiError, match="nothing was drawn"):
+        capture(empty, frontend, "v=1")
+
+
+def test_a_view_that_changes_during_the_picture_is_not_kept(data, frontend):
+    async def change_after_screenshot(page):
+        screenshot = page.screenshot
+
+        async def then_loading(**kwargs):
+            png = await screenshot(**kwargs)
+            await page.evaluate("() => { document.getElementById('menti-scene').dataset.state = 'loading' }")
+            return png
+
+        page.screenshot = then_loading
+
+    with pytest.raises(MentiError, match="the view is loading"):
+        capture(data, frontend, "v=1", on_page=change_after_screenshot)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_a_browser_that_is_killed(data, frontend):
+    async def kill(page):
+        for pid in browser_processes(os.getpid()):
+            os.kill(pid, signal.SIGKILL)
+        await asyncio.sleep(1)
+
+    with pytest.raises(MentiError, match="the browser stopped|the browser page crashed"):
+        capture(data, frontend, "v=1", on_page=kill)
+
+
+def test_downloads_are_refused(data, frontend, tmp_path):
+    async def download(page):
+        async with page.expect_download() as event:
+            await page.evaluate("""() => { const a = document.createElement('a'); a.href = 'data:text/plain,x'
+              a.download = 'x.txt'; document.body.append(a); a.click() }""")
+        with pytest.raises(playwright.async_api.Error):
+            await (await event.value).path()
+
+    capture(data, page_with(tmp_path), "v=1", on_page=download)
+
+
+def command(data: Path, frontend: Path, out: Path, *args: str) -> list[str]:
+    return [sys.executable, "-m", "menti.cli", "--data", str(data), "snap", "--frontend", str(frontend),
+            "-o", str(out), *args]
+
+
+def messages(stderr: str) -> list[str]:
+    return [line for line in stderr.splitlines() if "cannot use its sandbox" not in line]
+
+
+def test_a_large_picture_leaves_stderr_empty(data, frontend, tmp_path):
+    run = subprocess.run(command(data, frontend, tmp_path / "a.png", "--width", "4096", "--height", "4096"),
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and messages(run.stderr) == [], run.stderr
+
+
+def test_the_timeout_is_kept_closely_and_prints_one_message(data, frontend, tmp_path):
+    started = time.monotonic()
+    run = subprocess.run(command(data, frontend, tmp_path / "a.png", "--width", "4096", "--height", "4096",
+                                 "--timeout", "1"), capture_output=True, text=True, timeout=120)
+    took = time.monotonic() - started
+    assert run.returncode == 2 and len(messages(run.stderr)) == 1 and "--timeout" in run.stderr, run.stderr
+    assert took < 8, took
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_ctrl_c_is_exit_2_without_a_traceback(data, frontend, tmp_path):
+    out = tmp_path / "shots"
+    out.mkdir()
+    process = subprocess.Popen(command(data, page_with(tmp_path, state="loading"), out / "a.png"),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 60
+        while not browser_processes(process.pid):
+            assert process.poll() is None and time.monotonic() < deadline
+            time.sleep(0.1)
+        time.sleep(2)  # let the page load; the marker never leaves "loading"
+        os.killpg(process.pid, signal.SIGINT)
+        _, stderr = process.communicate(timeout=30)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+    assert process.returncode == 2, stderr
+    assert "menti: error: interrupted" in stderr and "Traceback" not in stderr, stderr
+    assert os.listdir(out) == []

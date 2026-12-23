@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """`menti snap`: render the view a `menti show` link opens to a PNG, headless.
 
-No port or socket is opened. The page is loaded from an origin that does not exist, and every
-request the browser makes is answered in this process by the `menti serve` application, with its
-path checks. Anything else the page asks for is refused and fails the snapshot.
+No port or socket is opened. The page is loaded from an origin that does not exist, and its requests
+are answered in this process by the `menti serve` application, with its path checks. Anything else
+the page asks for is refused and fails the snapshot. What a web worker or WebRTC would send past
+these handlers is stopped by the browser arguments, without failing the snapshot.
 
 The picture is taken only when the page reports the requested view as drawn (the `#menti-scene`
 element of the frontend). Every other outcome is a MentiError, and no file is written.
@@ -27,10 +28,15 @@ HOST = "menti.invalid"
 ORIGIN = f"http://{HOST}"
 
 DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_TIMEOUT = 1280, 800, 60.0
-WIDTH_RANGE, HEIGHT_RANGE, TIMEOUT_RANGE = (640, 4096), (480, 4096), (1, 600)
+# Below the lower limits the side panel and the controls cover much of the brain.
+WIDTH_RANGE, HEIGHT_RANGE, TIMEOUT_RANGE = (1024, 4096), (700, 4096), (1, 600)
+CLOSE_SECONDS = 2.0
 
 BROWSER_ARGS = (
-    "--host-resolver-rules=MAP * ~NOTFOUND",  # second guard: no name resolves
+    # No name or address resolves. This alone stops a WebSocket opened by a web worker.
+    "--host-resolver-rules=MAP * ~NOTFOUND",
+    # WebRTC would otherwise send UDP to any address.
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--no-proxy-server",
     # Software WebGL, so a node without a GPU draws the same picture.
     "--use-angle=swiftshader",
@@ -169,7 +175,7 @@ def _launch_error(exc: Exception) -> MentiError:
 async def _open_page(browser: Any, state: _Page, width: int, height: int) -> Any:
     """A page whose requests are all answered or refused by `state`, which also hears its failures."""
     context = await browser.new_context(viewport={"width": width, "height": height},
-                                        device_scale_factor=1, service_workers="block")
+                                        device_scale_factor=1, accept_downloads=False)
     await context.route("**/*", state.route)
     await context.route_web_socket("**/*", state.web_socket)
     page = await context.new_page()
@@ -191,39 +197,46 @@ async def capture(app: Any, query: str, *, width: int, height: int, timeout: flo
 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    late = f"timed out after {timeout:g} s"
+    late = f"timed out after {timeout:g} s (raise --timeout if the machine or the data is slow)"
+    # Browser calls still open when a capture ends. They are not cancelled: they fail when the browser
+    # is gone, and are awaited then, so that no error is left unread.
+    left: list[asyncio.Future[Any]] = []
 
     async def before_deadline(awaitable: Awaitable[Any], doing: str) -> Any:
-        try:
-            return await asyncio.wait_for(awaitable, max(deadline - loop.time(), 0.001))
-        except TimeoutError:
-            raise MentiError(f"{late} {doing}") from None
+        task = asyncio.ensure_future(awaitable)
+        left.append(task)
+        await asyncio.wait({task}, timeout=max(deadline - loop.time(), 0))
+        if not task.done():
+            raise MentiError(f"{late} while {doing}")
+        return task.result()
 
-    async with async_playwright() as playwright:
-        try:
-            browser, sandboxed = await before_deadline(
-                _launch(playwright, [*BROWSER_ARGS, *browser_args]), "starting Chromium")
-        except MentiError:
-            raise
-        except Exception as exc:
-            raise _launch_error(exc) from None
-        try:
-            state = _Page(app)
-            page = await before_deadline(_open_page(browser, state, width, height), "opening the page")
-
-            async def render() -> bytes:
-                await page.goto(f"{ORIGIN}/?{query}", wait_until="load", timeout=0)
-                if not await page.evaluate(_WEBGL):
-                    raise MentiError("WebGL is not available in the headless browser")
-                if on_page is not None:
-                    await on_page(page)
-                _check(await _drawn(page, state), query)
-                png = await page.screenshot(animations="disabled", caret="hide", timeout=0)
-                _check(await page.evaluate(_READ), query)  # still the same view after the picture
-                return png
-
-            work = asyncio.ensure_future(render())
+    try:
+        async with async_playwright() as playwright:
             try:
+                browser, sandboxed = await before_deadline(
+                    _launch(playwright, [*BROWSER_ARGS, *browser_args]), "starting Chromium")
+            except MentiError:
+                raise
+            except Exception as exc:
+                raise _launch_error(exc) from None
+            page = None
+            try:
+                state = _Page(app)
+                page = await before_deadline(_open_page(browser, state, width, height), "opening the page")
+
+                async def render() -> bytes:
+                    await page.goto(f"{ORIGIN}/?{query}", wait_until="load", timeout=0)
+                    if not await page.evaluate(_WEBGL):
+                        raise MentiError("WebGL is not available in the headless browser")
+                    if on_page is not None:
+                        await on_page(page)
+                    _check(await _drawn(page, state), query)
+                    png = await page.screenshot(animations="disabled", caret="hide", timeout=0)
+                    _check(await page.evaluate(_READ), query)  # still the same view after the picture
+                    return png
+
+                work = asyncio.ensure_future(render())
+                left.append(work)
                 await asyncio.wait({work, state.failure}, timeout=max(deadline - loop.time(), 0),
                                    return_when=asyncio.FIRST_COMPLETED)
                 # A recorded failure wins over a picture and over the error it caused in `render`.
@@ -238,18 +251,34 @@ async def capture(app: Any, query: str, *, width: int, height: int, timeout: flo
                 except Exception as exc:
                     raise MentiError(f"not captured: browser error: {str(exc)[:400]}") from None
             finally:
-                work.cancel()
-                await asyncio.gather(work, return_exceptions=True)
-        finally:
-            try:
-                await asyncio.wait_for(browser.close(), 10)
-            except Exception:
-                pass  # leaving the playwright context ends the browser process
+                closing = asyncio.ensure_future(_close(page, browser))
+                left.append(closing)
+                await asyncio.wait({closing}, timeout=CLOSE_SECONDS)
+    finally:
+        if left:
+            _, stuck = await asyncio.wait(left, timeout=1)
+            for task in stuck:
+                task.cancel()
+            await asyncio.gather(*left, return_exceptions=True)
+
+
+async def _close(page: Any, browser: Any) -> None:
+    """The page first: it stops drawing, and a large canvas closes much faster."""
+    try:
+        if page is not None:
+            await page.close()
+    finally:
+        await browser.close()
 
 
 async def _why_late(page: Any) -> str:
     try:
-        marker = await asyncio.wait_for(page.evaluate(_READ), 5)
+        reading = asyncio.ensure_future(page.evaluate(_READ))
+        reading.add_done_callback(lambda task: task.cancelled() or task.exception())
+        done, _ = await asyncio.wait({reading}, timeout=1)
+        if not done:
+            return "the browser did not answer"
+        marker = reading.result()
     except Exception:
         return "the browser did not answer"
     if marker is None:
@@ -262,12 +291,23 @@ def check_output(out: Path, force: bool) -> None:
     """Refuse an output path before any work is done."""
     if out.suffix.lower() != ".png":
         raise MentiError(f"the output file must end in .png: {out}")
-    if not out.parent.is_dir():
-        raise MentiError(f"the output folder does not exist: {out.parent}")
-    if out.is_dir():
-        raise MentiError(f"the output path is a folder: {out}")
-    if os.path.lexists(out) and not force:
-        raise MentiError(f"{out} exists; pass --force to replace it")
+    try:
+        if not out.parent.is_dir():
+            raise MentiError(f"the output folder does not exist: {out.parent}")
+        try:
+            os.lstat(out)  # also refuses a name that is too long
+        except FileNotFoundError:
+            pass
+        else:
+            if out.is_dir():
+                raise MentiError(f"the output path is a folder: {out}")
+            if not force:
+                raise MentiError(f"{out} exists; pass --force to replace it")
+        fd, probe = tempfile.mkstemp(prefix=".menti-snap-", suffix=".tmp", dir=out.parent)
+        os.close(fd)
+        os.unlink(probe)
+    except OSError as exc:
+        raise MentiError(f"cannot write {out}: {exc.strerror or exc}") from None
 
 
 def write_output(out: Path, data: bytes, force: bool) -> None:

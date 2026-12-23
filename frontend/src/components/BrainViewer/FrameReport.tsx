@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useSceneReport, viewKey } from '@/state/sceneReport'
 import { useBrainStore } from '@/store/brainStore'
@@ -19,7 +19,15 @@ function FrameReport({ complete, problems }: FrameReportProps) {
   const size = useThree((state) => state.size)
   const gl = useThree((state) => state.gl)
   const frames = useRef(0)
-  const text = JSON.stringify(problems)
+  const [lost, setLost] = useState(false)
+  const text = JSON.stringify(lost ? [...problems, 'the WebGL context was lost'] : problems)
+
+  // Also after the scene was reported drawn: the canvas goes blank when the context is lost.
+  useEffect(() => {
+    const onLost = () => setLost(true)
+    gl.domElement.addEventListener('webglcontextlost', onLost)
+    return () => gl.domElement.removeEventListener('webglcontextlost', onLost)
+  }, [gl])
 
   useEffect(() => {
     frames.current = 0
@@ -33,8 +41,8 @@ function FrameReport({ complete, problems }: FrameReportProps) {
     if (!complete || !report || report.key !== key || report.drawn) return
     if (++frames.current < 2) return
     // gl.info still describes the previous frame here.
-    const failed = gl.getContext().isContextLost() ? 'the WebGL context was lost' : gl.info.render.triangles === 0 ? 'nothing was drawn' : null
-    useSceneReport.setState({ report: failed ? { ...report, problems: [...report.problems, failed] } : { ...report, drawn: true } })
+    const empty = gl.info.render.triangles === 0
+    useSceneReport.setState({ report: empty ? { ...report, problems: [...report.problems, 'nothing was drawn'] } : { ...report, drawn: true } })
   })
 
   return null

@@ -53,9 +53,9 @@ def test_json_is_that_of_show_plus_path_and_size(demo, dist, shots, tmp_path, ca
     assert main(["--data", str(demo), "show", *ARGS]) == 0
     shown = json.loads(capsys.readouterr().out)
     out = tmp_path / "a.png"
-    assert run(demo, dist, out, *ARGS, "--width", "900", "--height", "700") == 0
+    assert run(demo, dist, out, *ARGS, "--width", "1100", "--height", "750") == 0
     doc = json.loads(capsys.readouterr().out)
-    assert doc == {**shown, "path": str(out), "width": 900, "height": 700}
+    assert doc == {**shown, "path": str(out), "width": 1100, "height": 750, "sandboxed": True}
     assert shots == [shown["url"].split("?", 1)[1]]
     assert out.read_bytes() == PNG and os.listdir(tmp_path).count("a.png") == 1
 
@@ -97,8 +97,8 @@ def test_output_path_is_checked_first(demo, dist, shots, tmp_path, capsys, name,
     assert shots == [] and not (tmp_path / "nosuch").exists()
 
 
-@pytest.mark.parametrize("option,value", [("--width", "639"), ("--width", "4097"), ("--height", "479"),
-                                          ("--timeout", "0"), ("--timeout", "601"), ("--width", "900.5")])
+@pytest.mark.parametrize("option,value", [("--width", "1023"), ("--width", "4097"), ("--height", "699"),
+                                          ("--timeout", "0"), ("--timeout", "601"), ("--width", "1100.5")])
 def test_size_and_timeout_limits(demo, dist, shots, tmp_path, option, value):
     with pytest.raises(SystemExit) as exc:
         run(demo, dist, tmp_path / "a.png", option, value)
@@ -249,3 +249,33 @@ def test_a_full_disk_leaves_no_file(demo, dist, shots, tmp_path, monkeypatch, ca
     assert run(demo, dist, out_dir / "a.png") == 2
     assert "Disk quota exceeded" in capsys.readouterr().err
     assert os.listdir(out_dir) == []
+
+
+@pytest.mark.parametrize("mask,mode", [(0o022, 0o644), (0o027, 0o640)])
+def test_the_file_mode_follows_the_umask(tmp_path, mask, mode):
+    old = os.umask(mask)
+    try:
+        snap.write_output(tmp_path / "a.png", PNG, force=False)
+    finally:
+        os.umask(old)
+    assert (tmp_path / "a.png").stat().st_mode & 0o777 == mode
+
+
+def test_a_too_long_name_and_an_unwritable_folder_are_reported_before_the_browser(demo, dist, shots, tmp_path, capsys):
+    assert run(demo, dist, tmp_path / ("a" * 300 + ".png")) == 2
+    assert "cannot write" in capsys.readouterr().err
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    if os.access(locked, os.W_OK):
+        pytest.skip("folder permissions do not stop this user")
+    assert run(demo, dist, locked / "a.png") == 2
+    assert "cannot write" in capsys.readouterr().err and shots == []
+
+
+def test_interrupt_is_exit_2_with_a_message(demo, dist, tmp_path, monkeypatch, capsys):
+    async def capture(app, query, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(snap, "capture", capture)
+    assert run(demo, dist, tmp_path / "a.png") == 2
+    assert "interrupted" in capsys.readouterr().err and not (tmp_path / "a.png").exists()

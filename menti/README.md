@@ -120,9 +120,10 @@ renders the view that `menti show` with the same arguments links to, in a headle
 it as a PNG. It is for a program that cannot see the browser: take the picture and look at it before
 giving a person the link.
 
-The picture is the whole page at the given size (default 1280 x 800; width 640 to 4096, height 480 to
+The picture is the whole page at the given size (default 1280 x 800; width 1024 to 4096, height 700 to
 4096), with the side panel, the controls and any demo data banner, as a person with a window of that
-size sees it. The JSON output is that of `show` (`url`, `state`) plus `path`, `width` and `height`;
+size sees it. The JSON output is that of `show` (`url`, `state`) plus `path`, `width`, `height` and
+`sandboxed` (whether Chromium ran with its sandbox);
 `--text` prints the path.
 
 Setup, once, needs a built frontend (`npm run build` in `frontend/`), the `snap` extra and Chromium:
@@ -140,14 +141,16 @@ needs administrator rights). The other commands work without the extra.
 Nothing is captured unless the page reports the requested view as drawn. Each of these is exit code 2
 with a message, and no file is written:
 
-- a region id that is not highlighted because its hemisphere is hidden (a right hemisphere id with
-  `--hemi left`, or in a medial view with both hemispheres): pass `--hemi` for that side;
+- a region id whose hemisphere is not in sight: the other side of `--hemi`, a right hemisphere id in
+  a medial view with both hemispheres, or a left hemisphere id in a lateral view with both (the right
+  hemisphere covers the left one). The message names the `--hemi` to pass. `show` accepts these;
 - anything the page would list in its link notice or a banner (ignored parameter, unknown atlas or id),
   missing or unusable data, or a surface the data folder lacks;
 - `--overlay`: the viewer does not draw overlays yet;
 - a page error, a renderer error, no WebGL, a browser crash, or no drawn view within `--timeout`
   seconds (default 60, 1 to 600);
-- any request of the page to somewhere else than the data folder and the app.
+- a request of the page to somewhere else than the data folder and the app. (A WebSocket of a web
+  worker and WebRTC traffic are stopped by the browser settings and do not fail the snapshot.)
 
 A highlighted region can still face away from the camera (for example an area of the medial wall in a
 lateral view). That is what the link shows, so it is not an error: look at the picture and choose `--view`.
@@ -161,7 +164,9 @@ No port or socket is opened for the page, so other users of the machine cannot r
 process by the `serve` application with the same path checks. Rendering uses software WebGL, so no GPU
 or display is needed. Chromium runs with its sandbox; where the system does not allow the sandbox (for
 example when run as root, or where unprivileged user namespaces are restricted), it is started without
-it and `menti` prints a warning on stderr.
+it, `menti` prints a warning on stderr and the output says `"sandboxed": false`. Without the sandbox, a
+flaw in the pinned Chromium could be reached through the files of the data folder, so take snapshots
+there only of data you trust.
 
 ## serve
 

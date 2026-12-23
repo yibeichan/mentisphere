@@ -9,7 +9,7 @@ import { useBrainStore } from '@/store/brainStore'
 import SurfaceBrain from './SurfaceBrain'
 import FrameReport from './FrameReport'
 import SurfaceCamera from './SurfaceCamera'
-import { visibleHemis } from './viewDirection'
+import { surfaceHemisInSight, visibleHemis } from './viewDirection'
 
 /** The loaded atlas on its surface, with a camera framed on the hemispheres being shown. */
 function SurfaceStage() {
@@ -28,9 +28,13 @@ function SurfaceStage() {
     return visibleHemis(view, hemi).map((h) => scene.hemis[h].bounds)
   }, [scene, view, hemi])
 
+  const notShown = useMemo(
+    () => (scene ? idsNotShown(ids, scene.table, scene.hemis, surfaceHemisInSight(view, hemi)) : []),
+    [scene, ids, view, hemi],
+  )
   const problems = source?.atlasNote ? [source.atlasNote] : []
   if (source && sceneState.status === 'error' && sceneState.key === sceneKey(source.atlas.key, surface)) problems.push(sceneState.message)
-  if (scene) problems.push(...idsNotShown(ids, scene.table, scene.hemis, visibleHemis(view, hemi)))
+  problems.push(...notShown)
 
   // A light that follows the camera keeps every view lit, whichever side it looks from.
   const headlight = useRef<DirectionalLight>(null)

@@ -110,7 +110,7 @@ The page has a hidden element `#menti-scene` for programs that need to know whet
 is on screen (`menti snap` waits for it). `data-state` is `loading` until frames with the complete scene
 have been rendered, again while a newer view loads, `ready` after that, and `error` when the view cannot
 be shown as asked; `data-problems` is a JSON list of the reasons (no or unusable data, the link notices
-above, an overlay, an atlas the folder cannot draw, a requested id that no drawn hemisphere highlights).
+above, an overlay, an atlas the folder cannot draw, a requested id that no hemisphere in sight highlights).
 `data-query` is the query of the view it describes. A new kind of scene reports through the
 `FrameReport` component.
 

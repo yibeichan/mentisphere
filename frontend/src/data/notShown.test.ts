@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
+import { surfaceHemisInSight } from '@/components/BrainViewer/viewDirection'
 import { idsNotShown } from './notShown'
 import { parseTable } from './surfaceData'
 
@@ -20,7 +21,22 @@ describe('idsNotShown', () => {
   it('names an id on a hidden hemisphere and an id the atlas does not have', () => {
     const problems = idsNotShown(['a:L_1', 'a:R_1', 'b:X'], table, hemis, ['L'])
     expect(problems).toHaveLength(2)
-    expect(problems[0]).toContain('a:R_1 is not on a drawn hemisphere')
+    expect(problems[0]).toContain('a:R_1 is not in sight in this view: pass --hemi right')
     expect(problems[1]).toContain('b:X is not a region')
+  })
+})
+
+describe('surfaceHemisInSight', () => {
+  it('leaves out the left hemisphere behind the right one in a lateral view of both', () => {
+    expect(surfaceHemisInSight('lateral', 'both')).toEqual(['R'])
+    expect(idsNotShown(['a:L_1'], table, hemis, surfaceHemisInSight('lateral', 'both'))[0]).toContain('pass --hemi left')
+  })
+
+  it('keeps every drawn hemisphere in the other views', () => {
+    for (const view of ['superior', 'inferior', 'anterior', 'posterior'] as const) {
+      expect(surfaceHemisInSight(view, 'both')).toEqual(['L', 'R'])
+    }
+    expect(surfaceHemisInSight('medial', 'both')).toEqual(['L'])
+    expect(surfaceHemisInSight('lateral', 'left')).toEqual(['L'])
   })
 })
