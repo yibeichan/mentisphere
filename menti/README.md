@@ -64,6 +64,9 @@ is reserved for transforms between template spaces.
   subcortex gets a `tians4` label and exit code 0 where the surface atlases alone would give 1 or 3.
   Its grid is 2 mm, so a point with an odd integer coordinate lies on a voxel boundary and can be
   `ambiguous`. `--atlas` limits the query to one atlas.
+- `resolve` ignores letter case, so `PGp` (an HCP-MMP parietal area) and `pGP` (the posterior
+  globus pallidus in `tians4`) match each other: either term returns both, with their atlas and
+  name. Pass `--atlas` to get one.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
