@@ -14,6 +14,8 @@ export interface SceneReport {
   problems: readonly string[]
   /** The canvas size in CSS pixels that the scene was drawn at; set together with `drawn`. */
   size?: CanvasSize
+  /** The renderer's frame count when the scene was marked drawn: another value is another drawing. */
+  frame?: number
 }
 
 export type CanvasSize = readonly [width: number, height: number]
@@ -35,6 +37,7 @@ export interface SceneStatus {
   state: 'loading' | 'ready' | 'error'
   problems: readonly string[]
   size?: CanvasSize
+  frame?: number
 }
 
 /**
@@ -52,5 +55,5 @@ export function sceneStatus(
   if (indexLoading || report === null || report.key !== key) return { state: 'loading', problems: [] }
   const problems = [...viewProblems, ...report.problems]
   if (problems.length > 0) return { state: 'error', problems }
-  return report.drawn ? { state: 'ready', problems, size: report.size } : { state: 'loading', problems }
+  return report.drawn ? { state: 'ready', problems, size: report.size, frame: report.frame } : { state: 'loading', problems }
 }

@@ -454,8 +454,8 @@ def test_a_view_that_changes_during_the_picture_is_not_kept(data, frontend):
 
         page.screenshot = then_loading
 
-    with pytest.raises(MentiError, match="the view is loading"):
-        capture(data, frontend, "v=1", on_page=change_after_screenshot)
+    with pytest.raises(MentiError, match="timed out"):
+        capture(data, frontend, "v=1", timeout=5, on_page=change_after_screenshot)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
@@ -578,6 +578,48 @@ def test_no_picture_before_the_canvas_has_the_size_of_its_container(data, fronte
     capture(data, frontend, "v=1", width=1280, height=800, on_page=late)
     assert len(sizes) == 1 and sizes[0][:2] == sizes[0][2:], sizes
     assert states == ([] if change == "while loading" else ["loading", "loading"])
+
+
+def test_a_layout_change_just_before_the_picture_takes_it_again(data, frontend):
+    taken: list[bytes] = []
+
+    async def change_first(page):
+        await page.add_init_script(LATE_RESIZE)
+        await page.reload()
+        screenshot = page.screenshot
+
+        async def changed_first(**kwargs):
+            if not taken:
+                await page.evaluate(f"() => {{ window.held = []; {ADD_BANNER} }}")
+            taken.append(await screenshot(**kwargs))  # the first one: new layout, old canvas
+            if len(taken) == 1:
+                for _ in range(3):
+                    await page.evaluate(FRAMES)
+                await page.evaluate(RELEASE)
+                await page.wait_for_function(snap._SETTLED)  # the canvas has caught up
+            return taken[-1]
+
+        page.screenshot = changed_first
+
+    png = capture(data, frontend, "v=1", width=1280, height=800, on_page=change_first)
+    assert len(taken) == 2 and png == taken[1] != taken[0]
+
+
+def test_a_layout_that_never_settles_is_a_timeout(data, frontend):
+    async def keep_changing(page):
+        screenshot = page.screenshot
+
+        async def changed_first(**kwargs):
+            await page.evaluate("""() => { const old = document.getElementById('extra')
+              if (old) return old.remove()
+              const banner = document.createElement('div'); banner.id = 'extra'; banner.style.height = '60px'
+              document.querySelector('main').prepend(banner) }""")
+            return await screenshot(**kwargs)
+
+        page.screenshot = changed_first
+
+    with pytest.raises(MentiError, match="timed out after 15 s.*kept changing while the picture was taken"):
+        capture(data, frontend, "v=1", timeout=15, on_page=keep_changing)
 
 
 def test_ids_on_both_hemispheres_get_one_way_to_see_them(data, frontend, tmp_path, capsys):

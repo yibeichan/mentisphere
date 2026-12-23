@@ -149,7 +149,8 @@ with a message, and no file is written:
   missing or unusable data, or a surface the data folder lacks;
 - `--overlay`: the viewer does not draw overlays yet;
 - a page error, a renderer error, no WebGL, a browser crash, or no drawn view within `--timeout`
-  seconds (default 60, 1 to 600);
+  seconds (default 60, 1 to 600). A picture during which the view changed is taken again, within the
+  same time;
 - a request of the page to somewhere else than the data folder and the app. (A WebSocket of a web or
   shared worker and WebRTC traffic are stopped by the browser settings and do not fail the snapshot.)
 

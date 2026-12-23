@@ -57,12 +57,14 @@ _SANDBOX_FAILURE = re.compile(r"no usable sandbox|sandboxing failed|without --no
 _READ = """() => { const m = document.getElementById('menti-scene')
   if (!m) return null
   let state = m.dataset.state
+  const rect = document.querySelector('canvas')?.parentElement.getBoundingClientRect()
   if (state === 'ready' && m.dataset.size) {
     const [width, height] = JSON.parse(m.dataset.size)
-    const box = document.querySelector('canvas')?.parentElement.getBoundingClientRect()
-    if (!box || Math.abs(box.width - width) >= 1 || Math.abs(box.height - height) >= 1) state = 'loading'
+    if (!rect || Math.abs(rect.width - width) >= 1 || Math.abs(rect.height - height) >= 1) state = 'loading'
   }
-  return { state, problems: JSON.parse(m.dataset.problems), query: m.dataset.query } }"""
+  return { state, problems: JSON.parse(m.dataset.problems), query: m.dataset.query,
+    size: m.dataset.size ?? null, frame: m.dataset.frame ?? null,
+    box: rect ? [rect.x, rect.y, rect.width, rect.height] : null } }"""
 _SETTLED = f"() => {{ const scene = ({_READ})(); return !!scene && scene.state !== 'loading' }}"
 _WEBGL = """() => { const c = document.createElement('canvas');
   return !!(c.getContext('webgl2') || c.getContext('webgl')) }"""
@@ -231,16 +233,24 @@ async def capture(app: Any, query: str, *, width: int, height: int, timeout: flo
                 state = _Page(app)
                 page = await before_deadline(_open_page(browser, state, width, height), "opening the page")
 
+                retaken = False
+
                 async def render() -> bytes:
+                    nonlocal retaken
                     await page.goto(f"{ORIGIN}/?{query}", wait_until="load", timeout=0)
                     if not await page.evaluate(_WEBGL):
                         raise MentiError("WebGL is not available in the headless browser")
                     if on_page is not None:
                         await on_page(page)
-                    _check(await _drawn(page, state), query)
-                    png = await page.screenshot(animations="disabled", caret="hide", timeout=0)
-                    _check(await page.evaluate(_READ), query)  # still the same view after the picture
-                    return png
+                    # A picture is kept only if the drawn view and its canvas are the same before and
+                    # after it: a layout change in between can mix the new layout with the old canvas.
+                    while True:
+                        before = await _drawn(page, state)
+                        _check(before, query)
+                        png = await page.screenshot(animations="disabled", caret="hide", timeout=0)
+                        if await page.evaluate(_READ) == before:
+                            return png
+                        retaken = True
 
                 work = asyncio.ensure_future(render())
                 left.append(work)
@@ -250,7 +260,8 @@ async def capture(app: Any, query: str, *, width: int, height: int, timeout: flo
                 if state.failure.done():
                     raise MentiError(f"not captured: {state.failure.result()}")
                 if not work.done():
-                    raise MentiError(f"{late}: {await _why_late(page)}")
+                    why = "the view kept changing while the picture was taken" if retaken else await _why_late(page)
+                    raise MentiError(f"{late}: {why}")
                 try:
                     return work.result(), sandboxed
                 except MentiError:

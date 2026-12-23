@@ -49,7 +49,7 @@ function FrameReport({ complete, problems }: FrameReportProps) {
     if (report.drawn) {
       if (report.size && !fillsContainer(report.size, box)) {
         frames.current = 0
-        useSceneReport.setState({ report: { ...report, drawn: false, size: undefined } })
+        useSceneReport.setState({ report: { ...report, drawn: false, size: undefined, frame: undefined } })
       }
       return
     }
@@ -67,7 +67,7 @@ function FrameReport({ complete, problems }: FrameReportProps) {
     // gl.info still describes the previous frame here.
     const empty = gl.info.render.triangles === 0
     useSceneReport.setState({
-      report: empty ? { ...report, problems: [...report.problems, 'nothing was drawn'] } : { ...report, drawn: true, size: rendering.current },
+      report: empty ? { ...report, problems: [...report.problems, 'nothing was drawn'] } : { ...report, drawn: true, size: rendering.current, frame: gl.info.render.frame },
     })
   })
 
