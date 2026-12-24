@@ -8,7 +8,8 @@ exact   casefolded equality with a region's id, label or name, or with the
         label or name without its hemisphere part ("V1" for label "L_V1" or
         name "V1 (L)"), which matches every region of that name, in each
         hemisphere and each atlas that has one. A region matched exactly that
-        an alias also names keeps that alias's citation.
+        an alias also names keeps that alias's citation. Regions whose id, label
+        or name also has the term's letter case come first.
 alias   casefolded equality with an alias term (citation attached)
 fuzzy   term appears as a whole token inside the label or name (score 0.95), or
         difflib ratio >= FUZZY_THRESHOLD. A fuzzy match is dropped when its digit
@@ -93,6 +94,8 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
     by_id = {r["id"]: r for r in regions}
     found: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
+    typed = " ".join(term.split())
+    same_case: set[str] = set()
 
     def offer(cand: dict[str, Any]) -> None:
         cur = found.get(cand["id"])
@@ -103,10 +106,13 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
             found[cand["id"]] = cand
 
     for r in regions:
-        for text in [str(r[f]) for f in ("id", "label", "name")] + _bare_forms(r):
-            if normalize(text) == q:
-                offer(_candidate(r, "exact", text, 1.0))
-                break
+        forms = [text for text in [str(r[f]) for f in ("id", "label", "name")] + _bare_forms(r)
+                 if normalize(text) == q]
+        if forms:
+            cased = [text for text in forms if " ".join(text.split()) == typed]
+            if cased:
+                same_case.add(r["id"])
+            offer(_candidate(r, "exact", (cased or forms)[0], 1.0))
 
     for alias in aliases:
         if normalize(alias.term) != q:
@@ -135,5 +141,6 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
             offer(_candidate(r, "fuzzy", best[1], best[0]))
 
     ordered = sorted(found.values(),
-                     key=lambda c: (TIERS[c["match_type"]], -c["score"], c["atlas"], c["id"]))
+                     key=lambda c: (TIERS[c["match_type"]], -c["score"], c["id"] not in same_case,
+                                    c["atlas"], c["id"]))
     return ordered, warnings
