@@ -154,3 +154,23 @@ def test_repeated_alias_term_rejected(tmp_path):
                  '  - term: " v1 "\n    ids: ["demo:R_1"]\n    citation: "b"\n')
     with pytest.raises(MentiError, match="repeats the term of alias entry 1"):
         load_aliases(p)
+
+
+@pytest.mark.parametrize("term, first, second", [
+    ("PGp", ["demo:L_PGp", "demo:R_PGp"], ["demo-sub:pGP-lh", "demo-sub:pGP-rh"]),
+    ("pGP", ["demo-sub:pGP-lh", "demo-sub:pGP-rh"], ["demo:L_PGp", "demo:R_PGp"]),
+    ("  PGp ", ["demo:L_PGp", "demo:R_PGp"], ["demo-sub:pGP-lh", "demo-sub:pGP-rh"]),
+    ("pgp", ["demo:L_PGp", "demo:R_PGp"], ["demo-sub:pGP-lh", "demo-sub:pGP-rh"]),  # no case match: atlas order
+])
+def test_exact_matches_in_the_terms_letter_case_come_first(demo, aliases, term, first, second):
+    add_regions(demo, [region("demo", "L_PGp", "PGp (L)", "L"), region("demo", "R_PGp", "PGp (R)", "R"),
+                       region("demo-sub", "pGP-lh", "pGP (L)", "L"), region("demo-sub", "pGP-rh", "pGP (R)", "R")])
+    cands = run(demo, aliases, term)
+    assert [c["id"] for c in cands] == first + second
+    assert all(c["match_type"] == "exact" for c in cands)
+
+
+def test_matched_text_is_the_form_in_the_terms_letter_case(demo, aliases):
+    add_regions(demo, [region("demo-sub", "hippocampus", "Hippocampus")])
+    for term in ("Hippocampus", "hippocampus"):
+        assert [c["matched_text"] for c in run(demo, aliases, term)] == [term]
