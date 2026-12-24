@@ -60,6 +60,15 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
+- The fsLR data folder has one volume atlas, `tians4` (subcortex), in the same space as the surface
+  atlases, so it answers every query too. A cortical point gets a `tians4` entry with status
+  `nearest` (null unless a subcortical voxel is within `--max-distance`), and a point in the
+  subcortex gets a `tians4` label and exit code 0 where the surface atlases alone would give 1 or 3.
+  Its grid is 2 mm, so a point with an odd integer coordinate lies on a voxel boundary and can be
+  `ambiguous`. `--atlas` limits the query to one atlas.
+- `resolve` ignores letter case, so `PGp` (an HCP-MMP parietal area) and `pGP` (the posterior
+  globus pallidus in `tians4`) match each other: either term returns both, with their atlas and
+  name. Pass `--atlas` to get one.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
@@ -113,6 +122,10 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   `..`, a backslash and so on are refused). `show` checks the path's grammar only, not whether the file exists: it writes the path into the link and
   neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
+
+The viewer does not draw volume atlases yet. A link for a `tians4` region (`atlas=tians4`) is
+printed without a warning; the viewer then says that `tians4` is a volume atlas, not drawn on
+the surface, and shows the first surface atlas.
 
 ## serve
 
