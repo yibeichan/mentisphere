@@ -10,7 +10,8 @@ exact   casefolded equality with a region's id, label or name, or with the
         hemisphere and each atlas that has one. A region matched exactly that
         an alias also names keeps that alias's citation.
 alias   casefolded equality with an alias term (citation attached)
-fuzzy   term appears as a whole token inside the label or name (score 0.95), or
+fuzzy   term appears as a whole token inside the label, the label with spaces for
+        underscores ("PFCl 1" in "LH_Cont_PFCl_1") or the name (score 0.95), or
         difflib ratio >= FUZZY_THRESHOLD. A fuzzy match is dropped when its digit
         tokens differ from the term's, so "parcel 1" never returns "parcel 10"
         or "parcel 3".
@@ -48,8 +49,17 @@ def _fuzzy(term: str, text: str) -> float | None:
 HEMI_PREFIXES = {"L": ("L_", "LH_"), "R": ("R_", "RH_")}
 
 
+def _spaced_label(region: dict[str, Any]) -> str | None:
+    """`LH_Cont_PFCl_1` as `Cont PFCl 1 (L)`; None for a label without such parts."""
+    hemi, label = region.get("hemisphere"), str(region["label"])
+    for prefix in HEMI_PREFIXES.get(hemi, ()):
+        if label.startswith(prefix) and "_" in label[len(prefix):]:
+            return f"{label[len(prefix):].replace('_', ' ')} ({hemi})"
+    return None
+
+
 def _bare_forms(region: dict[str, Any]) -> list[str]:
-    """Label (also with spaces for underscores) and name without the region's own hemisphere part."""
+    """Label and name without the region's own hemisphere prefix or suffix, when present."""
     hemi = region.get("hemisphere")
     if hemi not in HEMI_PREFIXES:
         return []
@@ -57,14 +67,14 @@ def _bare_forms(region: dict[str, Any]) -> list[str]:
     label, name = str(region["label"]), str(region["name"])
     for prefix in HEMI_PREFIXES[hemi]:
         if label.startswith(prefix):
-            bare = label[len(prefix):]
-            out.append(bare)
-            if "_" in bare:
-                out.append(bare.replace("_", " "))
+            out.append(label[len(prefix):])
             break
     suffix = f" ({hemi})"
     if name.endswith(suffix):
         out.append(name[:-len(suffix)])
+    spaced = _spaced_label(region)
+    if spaced:
+        out += [spaced[:-len(suffix)], spaced]
     return out
 
 
@@ -130,10 +140,10 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
 
     for r in regions:
         best = None
-        for field in ("label", "name"):
-            score = _fuzzy(q, normalize(str(r[field])))
+        for text in (str(r["label"]), str(r["name"]), _spaced_label(r)):
+            score = _fuzzy(q, normalize(text)) if text else None
             if score is not None and (best is None or score > best[0]):
-                best = (score, str(r[field]))
+                best = (score, text)
         if best:
             offer(_candidate(r, "fuzzy", best[1], best[0]))
 

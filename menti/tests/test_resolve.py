@@ -133,6 +133,19 @@ def test_bare_label_with_spaces_matches_when_the_name_has_full_words(demo, alias
         assert exact == {"demo:LH_Vis_1", "demo:RH_Vis_1"}
 
 
+def test_part_of_a_label_with_spaces_matches_when_the_name_has_full_words(demo, aliases):
+    add_regions(demo, [region("demo", "LH_Cont_PFCl_1", "control, lateral prefrontal cortex 1 (L)", "L"),
+                       region("demo", "RH_Cont_PFCl_1", "control, lateral prefrontal cortex 1 (R)", "R"),
+                       region("demo", "LH_Cont_PFCl_10", "control, lateral prefrontal cortex 10 (L)", "L")])
+    both = {"demo:LH_Cont_PFCl_1", "demo:RH_Cont_PFCl_1"}
+    hits = {c["id"]: c for c in run(demo, aliases, "PFCl 1")}
+    assert set(hits) == both and {c["match_type"] for c in hits.values()} == {"fuzzy"}
+    assert hits["demo:LH_Cont_PFCl_1"]["matched_text"] == "Cont PFCl 1 (L)"
+    assert {c["id"] for c in run(demo, aliases, "Cont PFCl")} == both | {"demo:LH_Cont_PFCl_10"}
+    exact = [c["id"] for c in run(demo, aliases, "Cont PFCl 1 (L)") if c["match_type"] == "exact"]
+    assert exact == ["demo:LH_Cont_PFCl_1"]
+
+
 def test_bare_form_needs_the_regions_own_hemisphere(demo, aliases):
     add_regions(demo, [region("demo", "L_Odd", "Odd (L)", "R"), region("demo", "R_Lone", "Lone region", None)])
     assert not [c for c in run(demo, aliases, "odd") if c["match_type"] == "exact"]

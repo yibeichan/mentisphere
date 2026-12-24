@@ -45,7 +45,7 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
   Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
-- fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
+- fuzzy: the term as a whole token inside a label (also typed with spaces for underscores, `PFCl 1`) or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 
 ## at
