@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Build the fsLR 32k surfaces and cortical atlases from the licensed source files.
+"""Build the fsLR 32k surfaces, cortical atlases and subcortical atlas from the source files.
 
-Reads the HCP S1200 group-average surfaces (GIFTI) and the HCP-MMP 1.0 and Schaefer 2018
-parcellations (CIFTI dlabel) from a sources folder, checks them, and writes a data folder
-in the layout of docs/DATA.md. Every file is hashed and parsed from the same bytes.
+Reads the HCP S1200 group-average surfaces (GIFTI), the HCP-MMP 1.0 and Schaefer 2018
+parcellations (CIFTI dlabel) and the Tian S4 subcortical atlas (NIfTI, see volume.py) from a
+sources folder, checks them, and writes a data folder in the layout of docs/DATA.md. Every
+file is hashed and parsed from the same bytes.
 """
 
 from __future__ import annotations
@@ -21,8 +22,9 @@ import numpy as np
 from nibabel.cifti2 import cifti2_axes
 from nibabel.cifti2.parse_cifti2 import Cifti2Parser
 
-from .buildio import resolve_created, tool_version, write_glb, write_json
+from .buildio import REGION_ID, FslrError, resolve_created, tool_version, write_glb, write_json
 from .sources import AcquiredFile, ManualAcquisition, Source, SourceError, assert_buildable, source_files
+from .volume import VolumeDef, parse_volume_atlas, write_volume_atlas
 
 LAYOUT_VERSION = 0
 TEMPLATE = "fsLR-32k"
@@ -38,13 +40,8 @@ SURFACES = {
     "inflated": ("inflated", "Inflated"),
     "veryinflated": ("very_inflated", "VeryInflated"),
 }
-_REGION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._-]*")
 _ATLAS_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _I32 = np.iinfo(np.int32)
-
-
-class FslrError(ValueError):
-    """A source file is missing, altered or does not have the expected content."""
 
 
 @dataclass(frozen=True)
@@ -65,6 +62,7 @@ class FslrSpec:
     n_triangles: int
     surface_source: str
     atlases: tuple[AtlasDef, ...]
+    volumes: tuple[VolumeDef, ...] = ()
 
     def surface_filename(self, hemi: str, surface: str) -> str:
         return f"S1200.{hemi}.{SURFACES[surface][0]}_MSMAll.32k_fs_LR.surf.gii"
@@ -85,6 +83,12 @@ REAL_SPEC = FslrSpec(
                  "Q1-Q6_RelatedValidation210.CorticalAreas_dil_Final_Final_Areas_Group_Colors"
                  ".32k_fs_LR.dlabel.nii", per_hemi=180, suffix="_ROI"),
         _schaefer(100, 7), _schaefer(100, 17), _schaefer(400, 7), _schaefer(400, 17)),
+    volumes=(
+        VolumeDef("tians4", "tians4", "Tian_Subcortex_S4_3T.nii", "Tian_Subcortex_S4_3T_label.txt",
+                  "Tian_Subcortex_S4_3T_COG.txt", shape=(91, 109, 91),
+                  affine=((-2.0, 0.0, 0.0, 90.0), (0.0, 2.0, 0.0, -126.0), (0.0, 0.0, 2.0, -72.0),
+                          (0.0, 0.0, 0.0, 1.0)),
+                  n_labels=54),),
 )
 
 
@@ -246,7 +250,7 @@ def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
                             f"{atlas.hemi_prefix} or nothing after it")
         hemi = sides[0]
         region_id = f"{atlas.key}:{label}"
-        if not _REGION_ID.fullmatch(region_id):
+        if not REGION_ID.fullmatch(region_id):
             raise FslrError(f"{where}: region id {region_id!r} is not valid in a link")
         if region_id in ids:
             raise FslrError(f"{where}: duplicate label {label!r}")
@@ -331,7 +335,8 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
     created_value = resolve_created(created, env_name=None)
     by_key = {s.key: s for s in manifest}
     needed: dict[str, Source] = {}
-    for key in [spec.surface_source, *dict.fromkeys(a.source for a in spec.atlases)]:
+    volume_sources = {v.source for v in spec.volumes}
+    for key in [spec.surface_source, *dict.fromkeys(a.source for a in [*spec.atlases, *spec.volumes])]:
         if key not in by_key:
             raise SourceError(f"the manifest has no source {key!r}")
         source = by_key[key]
@@ -339,11 +344,13 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
             assert_buildable(source)
         except SourceError as exc:
             raise SourceError(f"source {key} cannot be built: {exc}") from exc
-        if source.space is None or source.space.value != TEMPLATE:
-            raise SourceError(f"source {key} is not in space {TEMPLATE}")
+        space = CATALOG_SPACE if key in volume_sources else TEMPLATE
+        if source.space is None or source.space.value != space:
+            raise SourceError(f"source {key} is not in space {space}")
         needed[key] = source
     wanted = [(spec.surface_source, spec.surface_filename(h, s)) for h in HEMIS for s in SURFACES]
     wanted += [(a.source, a.filename) for a in spec.atlases]
+    wanted += [(v.source, filename) for v in spec.volumes for filename in v.filenames]
     for key, filename in wanted:
         if filename not in {f.filename for f in source_files(needed[key])}:
             raise SourceError(f"the manifest does not list {filename} for source {key}")
@@ -359,7 +366,10 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
             if not np.array_equal(surfaces[(h, s)].triangles, base):
                 raise FslrError(f"the {s} and midthickness {h} surfaces have different triangles")
     atlases = {a.key: parse_atlas(raw[(a.source, a.filename)], a, spec) for a in spec.atlases}
-    if len(atlases) != len(spec.atlases):
+    volumes = {v.key: parse_volume_atlas(*(raw[(v.source, name)] for name in v.filenames), v)
+               for v in spec.volumes}
+    keys = [a.key for a in [*spec.atlases, *spec.volumes]]
+    if len(set(keys)) != len(keys):
         raise FslrError("duplicate atlas key")
     _check_outdir(outdir)
 
@@ -387,6 +397,12 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
         catalog_atlases.append({"key": a.key, "name": source.name + a.detail, "kind": "surface",
                                 "template": TEMPLATE, "space": CATALOG_SPACE,
                                 "citation": _citation(source), "license": source.license.name})
+    for v in spec.volumes:
+        source = needed[v.source]
+        regions += write_volume_atlas(outdir, v, volumes[v.key], CATALOG_SPACE, "mentisphere-pipeline build-fslr")
+        catalog_atlases.append({"key": v.key, "name": source.name, "kind": "volume", "template": None,
+                                "space": CATALOG_SPACE, "citation": _citation(source),
+                                "license": source.license.name})
     write_json(outdir / "catalog.json", {"layout_version": LAYOUT_VERSION, "demo": False,
                                          "atlases": catalog_atlases, "regions": regions})
     write_json(outdir / "build-manifest.json", _manifest(created_value, True, needed))
