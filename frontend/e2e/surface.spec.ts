@@ -102,6 +102,27 @@ test('the URL highlights the region it names and a click elsewhere moves the hig
   expect(spread(selected)).toBeGreaterThan(spread(faded) + 20)
 })
 
+/** Canvas pixels as dark as the outline; no demo color, border shade or background comes near it. */
+async function darkPixels(page: Page): Promise<number> {
+  const png = PNG.sync.read(await page.locator('canvas').screenshot())
+  let n = 0
+  for (let i = 0; i < png.data.length; i += 4) if (Math.max(png.data[i], png.data[i + 1], png.data[i + 2]) < 60) n++
+  return n
+}
+
+test('a selected region gets a dark outline, which goes away with the selection', async ({ page }) => {
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await waitForSurface(page)
+  await expect.poll(() => darkPixels(page)).toBeGreaterThan(200)
+  const outlined = await darkPixels(page)
+
+  const box = await canvasBox(page)
+  await page.mouse.click(box.x + 6, box.y + box.height - 60)
+  await expect.poll(() => new URL(page.url()).searchParams.get('ids')).toBeNull()
+  await expect.poll(() => darkPixels(page)).toBeLessThan(outlined / 4)
+})
+
 test('selection keeps ids of other atlases and a click on the background clears only this atlas', async ({ page }) => {
   await page.goto(`${RIGHT}&ids=other:hippocampus`)
   await waitForSurface(page)
