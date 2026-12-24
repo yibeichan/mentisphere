@@ -283,6 +283,12 @@ sources:
         - filename: "Schaefer2018_400Parcels_7Networks_order.dlabel.nii"
           url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti/Schaefer2018_400Parcels_7Networks_order.dlabel.nii
           sha256: a567348a2ac3fb344eead6ae1768f889ebb98327985db67b9493476cd3d390d0
+        - filename: "Yeo2011_7networks_N1000.split_components.glossary.csv"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Yeo2011_fcMRI_clustering/1000subjects_reference/Yeo_JNeurophysiol11_SplitLabels/Yeo2011_7networks_N1000.split_components.glossary.csv
+          sha256: c6d481eb983fc54ad7b8e09a6e4cbfc19441f60238b47637c939e865c8abaf2e
+        - filename: "Yeo2011_17networks_N1000.split_components.glossary.csv"
+          url: https://raw.githubusercontent.com/ThomasYeoLab/CBIG/eca7bc9f63d732834f74b44beac30af360608347/stable_projects/brain_parcellation/Yeo2011_fcMRI_clustering/1000subjects_reference/Yeo_JNeurophysiol11_SplitLabels/Yeo2011_17networks_N1000.split_components.glossary.csv
+          sha256: a2b12f86f687899ec23edb28668d0d23d7bea9e92e482c61e8e42417ea3ca2bf
   - key: tians4
     kind: atlas
     name: "Melbourne Subcortex Atlas (Tian 2020), scale IV"

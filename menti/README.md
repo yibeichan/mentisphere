@@ -29,7 +29,8 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   removed only when it matches the region's own hemisphere (`L_`/`LH_` and ` (L)` for L, `R_`/`RH_`
   and ` (R)` for R). A bare name matches every region of that name in every atlas: Schaefer
   `Vis_1` returns the parcel of that name in each hemisphere of both 7-network atlases, which are
-  different parcels (use `--atlas`). `matched_text` is the form that matched (`V1`).
+  different parcels (use `--atlas`). Underscores of a bare label
+  can be typed as spaces (`Vis 1`, or `Vis 1 (L)` for one hemisphere). `matched_text` is the form that matched (`V1`).
   A region matched exactly that an alias also names keeps that alias's `alias_citation`.
   When exact matches differ only in letter case, the ones written as the term is come first; the
   others are still returned.
@@ -46,7 +47,7 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
   Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
-- fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
+- fuzzy: the term as a whole token inside a label (also typed with spaces for underscores, `PFCl 1`) or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 
 ## at
