@@ -168,3 +168,9 @@ def test_exact_matches_in_the_terms_letter_case_come_first(demo, aliases, term, 
     cands = run(demo, aliases, term)
     assert [c["id"] for c in cands] == first + second
     assert all(c["match_type"] == "exact" for c in cands)
+
+
+def test_matched_text_is_the_form_in_the_terms_letter_case(demo, aliases):
+    add_regions(demo, [region("demo-sub", "hippocampus", "Hippocampus")])
+    for term in ("Hippocampus", "hippocampus"):
+        assert [c["matched_text"] for c in run(demo, aliases, term)] == [term]
