@@ -4,9 +4,9 @@
 # (Glasser et al. 2016). An entry is included only where that text states that the term
 # corresponds to the listed areas or names them as the term's areas; every citation gives the
 # page and the supporting text. A term maps to the areas in both hemispheres.
-# The retrosplenial terms also cite Sulpizio et al. (2020) and Rolls et al. (2024) for the
-# scene-selective region; a citation that relies on several sources joins them with " | ",
-# so a quote never contains " | ".
+# The terms for scene-selective regions (retrosplenial, parahippocampal place area) cite
+# Sulpizio et al. (2020), Rolls et al. (2024) or both, some alongside the atlas paper. A citation
+# that relies on several sources joins them with " | ", so a quote never contains " | ".
 #
 # Entry format:
 #   - term: "<name people use>"
@@ -139,6 +139,12 @@ aliases:
   - term: "retrosplenial scene area"
     ids: ["hcpmmp1:L_POS1", "hcpmmp1:L_ProS", "hcpmmp1:L_DVT", "hcpmmp1:R_POS1", "hcpmmp1:R_ProS", "hcpmmp1:R_DVT"]
     citation: "Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047, p. 2: “the retrosplenial scene area (ProS and DVT)” | Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2101: “the RSC (blue spot in the close-up of Fig. 6b) includes portions of other areas such as Pros, DVT and POS1”"
+  - term: "parahippocampal place area"
+    ids: ["hcpmmp1:L_PHA1", "hcpmmp1:L_PHA2", "hcpmmp1:L_PHA3", "hcpmmp1:L_VMV1", "hcpmmp1:L_VMV2", "hcpmmp1:L_VMV3", "hcpmmp1:R_PHA1", "hcpmmp1:R_PHA2", "hcpmmp1:R_PHA3", "hcpmmp1:R_VMV1", "hcpmmp1:R_VMV2", "hcpmmp1:R_VMV3"]
+    citation: "Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2101: “The aPPA (light blue spot in the close-up of Fig. 6c) is mainly centered on the parahippocampal areas PHA1, PHA2, PHA3 (Glasser et al. 2016) and VMV1, while the pPPA (dark blue spot in the close-up of Fig. 6c) includes portions of VMV2 and VMV3 and the most anterior parts of V3, V4, and V8” | Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047, p. 11: “Group 3: the ventromedial group VMV1–3 and VVC, and Group 4: the parahippocampal PHA1–3, are regions in the HCP-MMP atlas where viewing scenes produces activations with fMRI in what corresponds to the PPA”"
+  - term: "PPA"
+    ids: ["hcpmmp1:L_PHA1", "hcpmmp1:L_PHA2", "hcpmmp1:L_PHA3", "hcpmmp1:L_VMV1", "hcpmmp1:L_VMV2", "hcpmmp1:L_VMV3", "hcpmmp1:R_PHA1", "hcpmmp1:R_PHA2", "hcpmmp1:R_PHA3", "hcpmmp1:R_VMV1", "hcpmmp1:R_VMV2", "hcpmmp1:R_VMV3"]
+    citation: "Sulpizio V et al. (2020) A common neural substrate for processing scenes and egomotion-compatible visual motion. Brain Struct Funct 225:2091-2110, p. 2101: “The aPPA (light blue spot in the close-up of Fig. 6c) is mainly centered on the parahippocampal areas PHA1, PHA2, PHA3 (Glasser et al. 2016) and VMV1, while the pPPA (dark blue spot in the close-up of Fig. 6c) includes portions of VMV2 and VMV3 and the most anterior parts of V3, V4, and V8” | Rolls ET et al. (2024) A ventromedial visual cortical ‘Where’ stream to the human hippocampus for spatial scenes revealed with magnetoencephalography. Commun Biol 7:1047, p. 11: “Group 3: the ventromedial group VMV1–3 and VVC, and Group 4: the parahippocampal PHA1–3, are regions in the HCP-MMP atlas where viewing scenes produces activations with fMRI in what corresponds to the PPA”"
   - term: "anterior insula"
     ids: ["hcpmmp1:L_AAIC", "hcpmmp1:L_MI", "hcpmmp1:R_AAIC", "hcpmmp1:R_MI"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 42: “We identified two areas in the anterior insula, the anterior agranular insular complex (AAIC) and the Middle Insular area (MI).”"
