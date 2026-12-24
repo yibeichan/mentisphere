@@ -102,6 +102,27 @@ test('the URL highlights the region it names and a click elsewhere moves the hig
   expect(spread(selected)).toBeGreaterThan(spread(faded) + 20)
 })
 
+/** Canvas pixels at least as dark as a lit outline. */
+async function darkPixels(page: Page): Promise<number> {
+  const png = PNG.sync.read(await page.locator('canvas').screenshot())
+  let n = 0
+  for (let i = 0; i < png.data.length; i += 4) if (Math.max(png.data[i], png.data[i + 1], png.data[i + 2]) < 60) n++
+  return n
+}
+
+test('a selected region in view gets a dark outline', async ({ page }) => {
+  // Both views fade the right hemisphere; only the second has its selected region in it.
+  await page.goto(`${RIGHT}&ids=demo:L_1`)
+  await expect(page.locator('aside code')).toHaveText('demo:L_1')
+  await waitForSurface(page)
+  const without = await darkPixels(page)
+
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await waitForSurface(page)
+  await expect.poll(() => darkPixels(page)).toBeGreaterThan(without + 500)
+})
+
 test('selection keeps ids of other atlases and a click on the background clears only this atlas', async ({ page }) => {
   await page.goto(`${RIGHT}&ids=other:hippocampus`)
   await waitForSurface(page)

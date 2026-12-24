@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo } from 'react'
-import { DoubleSide } from 'three'
+import { DoubleSide, type BufferAttribute } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { applyHighlight, nearestVertex, selectedIndices, type Hemi } from '@/data/surfaceData'
+import { applyHighlight, nearestVertex, outlineVertices, selectedIndices, type Hemi } from '@/data/surfaceData'
 import { visibleHemis } from './viewDirection'
 import type { HemiScene, SurfaceScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
@@ -19,7 +19,8 @@ interface HemiMeshProps {
 function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
   // Colors are rewritten in place in the geometry's own array; no geometry is rebuilt.
   useEffect(() => {
-    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array, data.plainColors)
+    const outline = outlineVertices(data.labels, (data.geometry.index as BufferAttribute).array, selected)
+    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array, data.plainColors, outline)
     data.colorAttribute.needsUpdate = true
   }, [data, selected])
 

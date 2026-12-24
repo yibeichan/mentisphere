@@ -32,6 +32,8 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   different parcels (use `--atlas`). Underscores of a bare label
   can be typed as spaces (`Vis 1`, or `Vis 1 (L)` for one hemisphere). `matched_text` is the form that matched (`V1`).
   A region matched exactly that an alias also names keeps that alias's `alias_citation`.
+  When exact matches differ only in letter case, the ones written as the term is come first; the
+  others are still returned.
 - alias: equality with a term in an alias table (`--aliases FILE`, default
   `src/menti/aliases.yaml`). Every entry needs a citation; the loader rejects one without,
   and rejects a term that repeats an earlier entry's term (casefolded). The shipped
