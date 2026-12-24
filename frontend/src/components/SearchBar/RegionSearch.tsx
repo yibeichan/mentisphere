@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
+import { matchesSearch } from '@/data/regionSearch'
 import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
 
@@ -12,15 +13,14 @@ function RegionSearch() {
   const [query, setQuery] = useState('')
   if (!source) return null
 
-  const needle = query.trim().toLowerCase()
+  const needle = query.trim()
   const results =
     needle.length < 1
       ? []
       : source.catalog.regions
           .filter(
             (region) =>
-              region.atlas === source.atlas.key &&
-              (region.name.toLowerCase().includes(needle) || region.id.toLowerCase().includes(needle)),
+              region.atlas === source.atlas.key && matchesSearch(region, needle),
           )
           .slice(0, MAX_RESULTS)
 

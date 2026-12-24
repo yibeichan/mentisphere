@@ -283,7 +283,7 @@ def test_repo_manifest_buildable_sources():
     ready = {s.key for s in sources if not missing_conditions(s)}
     assert ready == {"fslr-hcp-s1200", "hcpmmp1", "schaefer2018", "tians4"}
     schaefer = next(s for s in sources if s.key == "schaefer2018")
-    assert len(source_files(schaefer)) == 4
+    assert len(source_files(schaefer)) == 6
     for item in source_files(schaefer):
         assert "/master/" not in item.url and "eca7bc9f63d732834f74b44beac30af360608347" in item.url
 

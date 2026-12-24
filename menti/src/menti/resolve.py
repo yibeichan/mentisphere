@@ -49,7 +49,7 @@ HEMI_PREFIXES = {"L": ("L_", "LH_"), "R": ("R_", "RH_")}
 
 
 def _bare_forms(region: dict[str, Any]) -> list[str]:
-    """Label and name without the region's own hemisphere prefix or suffix, when present."""
+    """Label (also with spaces for underscores) and name without the region's own hemisphere part."""
     hemi = region.get("hemisphere")
     if hemi not in HEMI_PREFIXES:
         return []
@@ -57,7 +57,10 @@ def _bare_forms(region: dict[str, Any]) -> list[str]:
     label, name = str(region["label"]), str(region["name"])
     for prefix in HEMI_PREFIXES[hemi]:
         if label.startswith(prefix):
-            out.append(label[len(prefix):])
+            bare = label[len(prefix):]
+            out.append(bare)
+            if "_" in bare:
+                out.append(bare.replace("_", " "))
             break
     suffix = f" ({hemi})"
     if name.endswith(suffix):

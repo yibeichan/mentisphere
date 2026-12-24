@@ -12,7 +12,7 @@ from fslr_fixtures import (
 )
 
 from mentisphere_pipeline.cli import main
-from mentisphere_pipeline.fslr import REAL_SPEC, FslrError, build_fslr
+from mentisphere_pipeline.fslr import REAL_SPEC, FslrError, _full_name, build_fslr
 from mentisphere_pipeline.sources import SourceError
 
 CREATED = "2026-01-01T00:00:00Z"
@@ -450,3 +450,54 @@ def test_cli_build_fslr_gate_message(tmp_path, capsys):
     assert main(["build-fslr", str(tmp_path / "out"), "--sources-dir", str(tmp_path),
                  "--manifest", str(manifest)]) == 1
     assert "local use" in capsys.readouterr().err
+
+
+GLOSSARY = (b"Label Name,Network Name,Full Component Name\r\nNONE,None,None\r\n"
+            b"7Networks_LH_Vis,visual,visual\n7Networks_RH_Vis,peripheral  visual ,striate cortex \n")
+
+
+def build_with_glossary(tmp_path, raw):
+    """The Schaefer-like atlas with a glossary file next to it in the same source."""
+    sources_dir = tmp_path / "src"
+    files = make_files(sources_dir)
+    files[("sch-src", "words.csv")] = raw
+    (sources_dir / "sch-src" / "words.csv").write_bytes(raw)
+    hcp, sch = SPEC.atlases
+    spec = replace(SPEC, atlases=(hcp, replace(sch, glossary="words.csv")))
+    return build_fslr(tmp_path / "out", sources_dir, make_sources(files), created=CREATED, spec=spec)
+
+
+def test_glossary_gives_full_words_and_leaves_ids_and_labels(tmp_path):
+    catalog = build_with_glossary(tmp_path, GLOSSARY)
+    want = [("sch:LH_Vis_1", "LH_Vis_1", "visual 1 (L)"), ("sch:LH_Vis_2", "LH_Vis_2", "visual 2 (L)"),
+            ("sch:RH_Vis_1", "RH_Vis_1", "peripheral visual, striate cortex 1 (R)"),
+            ("sch:RH_Vis_2", "RH_Vis_2", "peripheral visual, striate cortex 2 (R)")]
+    assert [(r["id"], r["label"], r["name"]) for r in catalog["regions"] if r["atlas"] == "sch"] == want
+    table = json.loads((tmp_path / "out" / "labels" / "sch" / "table.json").read_text())
+    assert [(r["id"], r["label"], r["name"]) for r in table] == want
+    assert next(r for r in catalog["regions"] if r["id"] == "hcp:L_A1")["name"] == "A1 (L)"
+
+
+@pytest.mark.parametrize("raw, message", [
+    (GLOSSARY.replace(b"7Networks_RH_Vis", b"7Networks_RH_Other"), "no entry for label '7Networks_RH_Vis_1'"),
+    (GLOSSARY + b"7Networks_LH_Vis,visual,other\n", "repeated label '7Networks_LH_Vis'"),
+    (GLOSSARY + b"7Networks_LH_X,visual\n", "row 5"),
+    (GLOSSARY + b"7Networks_LH_X,visual, \n", "row 5"),
+    (GLOSSARY.replace(b"Network Name", b"Net"), "unexpected header"),
+    (b"", "unexpected header"),
+    (GLOSSARY + b"\xff", "not a readable CSV"),
+])
+def test_unusable_glossary_refused(tmp_path, raw, message):
+    with pytest.raises(FslrError, match=re.escape(message)):
+        build_with_glossary(tmp_path, raw)
+    assert not (tmp_path / "out").exists()
+
+
+def test_label_without_a_number_takes_the_words_alone():
+    assert _full_name("17Networks_LH_X_S2", {"17Networks_LH_X_S2": "somatomotor B, S2"}, "f") == "somatomotor B, S2"
+
+
+def test_schaefer_atlases_use_the_glossary_of_their_network_count():
+    for a in REAL_SPEC.atlases:
+        want = f"Yeo2011_{a.key.split('-')[1]}networks_N1000.split_components.glossary.csv" if "-" in a.key else ""
+        assert a.glossary == want

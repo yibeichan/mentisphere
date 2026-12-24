@@ -124,6 +124,15 @@ def test_bare_schaefer_label_and_name(demo, aliases):
         assert exact == {"demo:LH_Vis_Cent_1", "demo:RH_Vis_Cent_1"}
 
 
+def test_bare_label_with_spaces_matches_when_the_name_has_full_words(demo, aliases):
+    add_regions(demo, [region("demo", "LH_Vis_1", "visual 1 (L)", "L"),
+                       region("demo", "RH_Vis_1", "visual 1 (R)", "R"),
+                       region("demo", "LH_Vis_10", "visual 10 (L)", "L")])
+    for term in ("Vis 1", "vis_1", "Visual 1"):
+        exact = {c["id"] for c in run(demo, aliases, term) if c["match_type"] == "exact"}
+        assert exact == {"demo:LH_Vis_1", "demo:RH_Vis_1"}
+
+
 def test_bare_form_needs_the_regions_own_hemisphere(demo, aliases):
     add_regions(demo, [region("demo", "L_Odd", "Odd (L)", "R"), region("demo", "R_Lone", "Lone region", None)])
     assert not [c for c in run(demo, aliases, "odd") if c["match_type"] == "exact"]

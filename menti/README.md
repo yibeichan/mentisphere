@@ -29,7 +29,8 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   removed only when it matches the region's own hemisphere (`L_`/`LH_` and ` (L)` for L, `R_`/`RH_`
   and ` (R)` for R). A bare name matches every region of that name in every atlas: Schaefer
   `Vis_1` returns the parcel of that name in each hemisphere of both 7-network atlases, which are
-  different parcels (use `--atlas`). `matched_text` is the form that matched (`V1`).
+  different parcels (use `--atlas`). Underscores of a bare label
+  can be typed as spaces (`Vis 1`). `matched_text` is the form that matched (`V1`).
   A region matched exactly that an alias also names keeps that alias's `alias_citation`.
 - alias: equality with a term in an alias table (`--aliases FILE`, default
   `src/menti/aliases.yaml`). Every entry needs a citation; the loader rejects one without,
