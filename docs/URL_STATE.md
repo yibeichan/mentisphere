@@ -39,7 +39,7 @@ Both parts start with a letter or digit, and ids are case-sensitive (`a:b` and `
 are different ids). The label may contain `.`, `_` and `-` after its first character.
 Ids are keys in the region catalog, not display names: a name with spaces,
 parentheses or commas has a separate key. An id may belong to an atlas other than
-`atlas=`; that parameter selects the atlas that colors the surface, and the id's own
+`atlas=`; that parameter selects the atlas that is drawn, and the id's own
 prefix says which atlas the region comes from. Duplicates are dropped, order is kept,
 and at most 500 ids are read.
 
@@ -92,16 +92,19 @@ the URL in canonical form, keeping unknown parameters.
 
 ## What the viewer does with the fields
 
-`atlas` picks the surface atlas that colors the brain (an atlas the data folder does not
-have is reported and the first surface atlas is shown). `surface`, `view` and `hemi` set
-the geometry and camera. Selecting a region by click or search replaces every id of the
+`atlas` picks the atlas that is drawn: a surface atlas colors the brain's surface, a volume
+atlas is drawn as one mesh per region (an atlas the data folder does not have is reported and
+the first surface atlas is shown). `surface`, `view` and `hemi` set the geometry and camera.
+A volume atlas is always shown inside the midthickness surface, so `surface` does not apply
+to it; the value is kept in the URL. Selecting a region by click or search replaces every id of the
 drawn atlas with the chosen one and leaves ids of other atlases in place; clicking the
 background clears only the drawn atlas's ids. At 500 ids a new selection replaces the
 last id instead of appending. Ids that name no region of the drawn atlas are kept in the
 URL and harmless.
 
 A medial view with both hemispheres hides the right hemisphere so the left hemisphere's
-inner wall is visible; `hemi` stays `both`. `overlay` and `opacity` are held in the
+inner wall is visible; `hemi` stays `both`. Regions of a volume atlas without a hemisphere
+are drawn with every `hemi`. `overlay` and `opacity` are held in the
 store; nothing renders them yet.
 
 ## Links from the placeholder viewer

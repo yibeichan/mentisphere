@@ -12,6 +12,8 @@ interface SurfaceCameraProps {
   view: ViewPreset
   viewRequest: number
   hemi: HemisphereChoice
+  /** Room around the framed bounds, as a multiple of the tightest fit. */
+  margin?: number
 }
 
 const FRAME_MARGIN = 1.15
@@ -28,7 +30,7 @@ function stopMotion(controls: OrbitControlsImpl) {
  * Frames the shown hemispheres when a view or hemisphere is chosen or the surface has other bounds.
  * Otherwise the camera is the user's: an atlas switch on the same surface leaves it alone.
  */
-function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) {
+function SurfaceCamera({ bounds, view, viewRequest, hemi, margin = FRAME_MARGIN }: SurfaceCameraProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const camera = useThree((state) => state.camera)
   const framed = useRef('')
@@ -36,7 +38,7 @@ function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) 
   useEffect(() => {
     // Nothing is drawn while a surface loads.
     if (bounds.length === 0) return
-    const framing = JSON.stringify([view, viewRequest, hemi, bounds.map(({ center, radius }) => [...center.toArray(), radius])])
+    const framing = JSON.stringify([view, viewRequest, hemi, margin, bounds.map(({ center, radius }) => [...center.toArray(), radius])])
     if (framed.current === framing) return
     framed.current = framing
     const controls = controlsRef.current
@@ -49,7 +51,7 @@ function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) 
     }
     const frame = box.getBoundingSphere(new Sphere())
     const fov = ((camera as PerspectiveCamera).fov * Math.PI) / 180
-    const distance = (frame.radius / Math.sin(fov / 2)) * FRAME_MARGIN
+    const distance = (frame.radius / Math.sin(fov / 2)) * margin
     const direction = new Vector3(...viewDirection(view, hemi)).normalize()
     camera.position.copy(frame.center).addScaledVector(direction, distance)
     camera.near = Math.max(0.1, distance / 100)
@@ -61,7 +63,7 @@ function SurfaceCamera({ bounds, view, viewRequest, hemi }: SurfaceCameraProps) 
     } else {
       camera.lookAt(frame.center)
     }
-  }, [bounds, view, viewRequest, hemi, camera])
+  }, [bounds, view, viewRequest, hemi, margin, camera])
 
   return <OrbitControls ref={controlsRef} enablePan enableZoom enableRotate />
 }

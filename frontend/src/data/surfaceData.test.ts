@@ -9,6 +9,9 @@ import {
   chooseAtlas,
   crossCheckCatalog,
   DataError,
+  drawableAtlases,
+  shellTemplate,
+  regionColor,
   NEUTRAL_COLOR,
   nearestVertex,
   paintLabels,
@@ -264,11 +267,20 @@ describe('chooseAtlas', () => {
     ],
     regions: [],
   }
-  it('uses the requested surface atlas, else the first with a note', () => {
+  it('uses the requested surface or volume atlas, else the first surface atlas with a note', () => {
     expect(chooseAtlas(catalog, 'b')).toMatchObject({ atlas: { key: 'b' }, note: null })
     expect(chooseAtlas(catalog, null)).toMatchObject({ atlas: { key: 'a' }, note: null })
     expect(chooseAtlas(catalog, 'zzz').note).toMatch(/zzz is not in this data folder/)
-    expect(chooseAtlas(catalog, 'vol').note).toMatch(/volume atlas/)
+    expect(chooseAtlas(catalog, 'vol')).toMatchObject({ atlas: { key: 'vol' }, note: null })
+  })
+
+  it('lists surface and volume atlases, and takes the shell from a surface atlas in the same space', () => {
+    expect(drawableAtlases(catalog).map((a) => a.key)).toEqual(['vol', 'a', 'b'])
+    const volume = catalog.atlases[0]
+    expect(shellTemplate(catalog, volume)).toBe('t')
+    expect(shellTemplate(catalog, { ...volume, space: 'other' })).toBeNull()
+    const unstated = { atlases: catalog.atlases.map((a) => ({ ...a, space: '' })), regions: [] }
+    expect(shellTemplate(unstated, unstated.atlases[0])).toBeNull()
   })
 })
 
@@ -415,6 +427,29 @@ describe('border shading', () => {
     applyHighlight(base, labels, new Set([1]), faded, plain)
     // Vertex 2 (label 2, border) is darker than the same vertex faded without a border.
     expect(faded[6]).toBeLessThan(fadedPlain[6])
+  })
+})
+
+describe('regionColor', () => {
+  it('gives the display color, and a paler one when another region is selected', () => {
+    const full = regionColor('#e6194b', false)
+    const faded = regionColor('#e6194b', true)
+    expect(full[0]).toBeGreaterThan(0.7)
+    expect(full[1]).toBeLessThan(0.05)
+    expect(faded[1]).toBeGreaterThan(full[1] + 0.3)
+  })
+})
+
+describe('catalog centroids', () => {
+  const catalog = (centroid: unknown) => ({
+    layout_version: 0,
+    atlases: [],
+    regions: [{ id: 'a:x', atlas: 'a', label: 'x', index: 1, name: 'n', hemisphere: null, centroid }],
+  })
+  it('reads a centroid, allows none and refuses a malformed one', () => {
+    expect(parseCatalog(catalog([1, -2, 3.5])).regions[0].centroid).toEqual([1, -2, 3.5])
+    expect(parseCatalog(catalog(null)).regions[0].centroid).toBeUndefined()
+    for (const bad of [[1, 2], [1, 2, '3'], 'x']) expect(() => parseCatalog(catalog(bad))).toThrow(/centroid of a:x/)
   })
 })
 

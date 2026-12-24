@@ -12,9 +12,11 @@ function DataBanner() {
   const surface = useBrainStore((state) => state.surface)
   const source = useSurfaceSource()
 
-  const current = source ? sceneKey(source.atlas.key, surface) : null
+  const current = source ? sceneKey(source.atlas, surface) : null
   const sceneFailure = scene.status === 'error' && scene.key === current ? scene : null
   const sceneError = sceneFailure ? sceneFailure.message : null
+  const noShell =
+    scene.status === 'ready' && scene.key === current && scene.scene.kind === 'volume' && scene.scene.shell === null
   const loading = source !== null && (scene.status === 'loading' || scene.status === 'idle')
 
   return (
@@ -35,6 +37,12 @@ function DataBanner() {
           {source.atlasNote}
         </div>
       ) : null}
+      {noShell ? (
+        <div role="status" aria-label="No brain outline" className={`${box} border-b border-amber-300 bg-amber-50 text-amber-950`}>
+          No cortical surface in this data folder is in the space of this atlas, so the meshes are drawn without an outline
+          of the brain.
+        </div>
+      ) : null}
       {sceneError ? (
         <div role="alert" className={`${box} border-b border-red-300 bg-red-50 text-red-950`}>
           {`Not drawn: ${sceneError}.`}
@@ -51,7 +59,7 @@ function DataBanner() {
       ) : null}
       {loading ? (
         <div role="status" aria-label="Loading" className={`${box} border-b border-slate-200 bg-white text-slate-600`}>
-          Loading surface...
+          {source.atlas.kind === 'volume' ? 'Loading meshes...' : 'Loading surface...'}
         </div>
       ) : null}
     </div>
