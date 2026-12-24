@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--sources-dir", type=Path, required=True)
     fetch.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     fetch.add_argument("keys", nargs="*", metavar="KEY", help="sources to fetch (default: all buildable)")
-    fslr = sub.add_parser("build-fslr", help="build the fsLR 32k surfaces and atlases from source files")
+    fslr = sub.add_parser("build-fslr", help="build the fsLR 32k surfaces, cortical and subcortical atlases from source files")
     fslr.add_argument("outdir", type=Path)
     fslr.add_argument("--sources-dir", type=Path, required=True)
     fslr.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)

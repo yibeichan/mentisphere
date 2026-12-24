@@ -264,6 +264,15 @@ def test_fully_audited_source_buildable(tmp_path):
     assert_buildable(src)
 
 
+def test_repo_manifest_pins_tian_to_one_commit():
+    sources = load_sources(Path(__file__).parents[1] / "sources.yaml")
+    tian = next(s for s in sources if s.key == "tians4")
+    assert len(source_files(tian)) == 3
+    for item in source_files(tian):
+        assert "/master/" not in item.url and "dcad93421ea8021d6c5738df0a915a2223cd82aa" in item.url
+        assert item.url.endswith(item.filename)
+
+
 def test_repo_manifest_loads():
     sources = load_sources(Path(__file__).parents[1] / "sources.yaml")
     assert [s.key for s in sources] == REPO_KEYS
@@ -272,7 +281,7 @@ def test_repo_manifest_loads():
 def test_repo_manifest_buildable_sources():
     sources = load_sources(Path(__file__).parents[1] / "sources.yaml")
     ready = {s.key for s in sources if not missing_conditions(s)}
-    assert ready == {"fslr-hcp-s1200", "hcpmmp1", "schaefer2018"}
+    assert ready == {"fslr-hcp-s1200", "hcpmmp1", "schaefer2018", "tians4"}
     schaefer = next(s for s in sources if s.key == "schaefer2018")
     assert len(source_files(schaefer)) == 4
     for item in source_files(schaefer):

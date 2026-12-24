@@ -2,7 +2,7 @@
 
 Interactive 3D viewer of real brain anatomy: cortical surfaces colored by atlas parcels, with links to exact views.
 
-MentiSphere is an early prototype. The React/Three.js frontend draws the brain from a built data folder (`$MENTI_DATA`, see [docs/DATA.md](docs/DATA.md)); it ships no atlas or surface files. A synthetic demo dataset can be generated for trying it out. The pipeline builds the real fsLR 32k surfaces with the HCP-MMP 1.0 and Schaefer 2018 atlases from licensed source files (`build-fslr`); fsaverage, the FreeSurfer atlases and the other sources are not built yet.
+MentiSphere is an early prototype. The React/Three.js frontend draws the brain from a built data folder (`$MENTI_DATA`, see [docs/DATA.md](docs/DATA.md)); it ships no atlas or surface files. A synthetic demo dataset can be generated for trying it out. The pipeline builds the real fsLR 32k surfaces with the HCP-MMP 1.0 and Schaefer 2018 atlases, and the Tian S4 subcortical atlas with its meshes, from licensed source files (`build-fslr`); fsaverage, the FreeSurfer atlases and the other sources are not built yet.
 
 ## What Works Today
 
@@ -20,7 +20,7 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 Planned, on top of the viewer:
 
 - fsaverage cortical surfaces and more atlases: Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain and Brodmann. The fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built already.
-- More subcortical atlases built from licensed sources (the viewer already draws the volume atlases a data folder holds).
+- More subcortical atlases. The Tian S4 subcortical atlas and its meshes are built already, and the viewer draws volume atlases.
 - A command-line tool, `menti`, with `resolve`, `at`, `show`, `snap` and `serve`: it resolves region names and coordinates to atlas parcels and produces links and snapshots of exact views.
 - Overlays of your own result files, read from local paths.
 - Function information only from cited sources.
@@ -83,7 +83,7 @@ cd pipeline && uv run --locked menti-pipeline build-demo <dir> && cd ..
 MENTI_DATA=<dir> npm run dev
 ```
 
-`menti serve --data <dir>` serves the same folder with the built frontend. A relative `MENTI_DATA` is taken from the repository root. The real fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built from the licensed source files with `menti-pipeline build-fslr` (see [docs/DATA.md](docs/DATA.md)); the other sources are not built yet.
+`menti serve --data <dir>` serves the same folder with the built frontend. A relative `MENTI_DATA` is taken from the repository root. The real fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018, and the Tian S4 subcortical atlas, are built from the licensed source files with `menti-pipeline build-fslr` (see [docs/DATA.md](docs/DATA.md)); the other sources are not built yet.
 
 ## Development
 
