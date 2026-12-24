@@ -15,6 +15,8 @@ import {
   liftToFloor,
   linearToOklab,
   oklabToLinear,
+  OUTLINE_COLOR,
+  outlineVertices,
   LIGHTNESS_FLOOR,
   LIGHTNESS_BASE,
   parseCatalog,
@@ -413,5 +415,42 @@ describe('border shading', () => {
     applyHighlight(base, labels, new Set([1]), faded, plain)
     // Vertex 2 (label 2, border) is darker than the same vertex faded without a border.
     expect(faded[6]).toBeLessThan(fadedPlain[6])
+  })
+})
+
+describe('outlineVertices', () => {
+  // A strip of vertices 0-5, labels 1 1 2 9 0 0, with triangles over each three in a row.
+  const labels = Int32Array.from([1, 1, 2, 9, 0, 0])
+  const triangles = [0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5]
+
+  it('marks the vertices around the selected parcel, unlabeled ones too, and none inside it', () => {
+    expect(Array.from(outlineVertices(labels, triangles, new Set([9])))).toEqual([0, 1, 1, 0, 1, 1])
+    expect(Array.from(outlineVertices(labels, triangles, new Set([1])))).toEqual([0, 0, 1, 1, 0, 0])
+  })
+
+  it('draws one outline around selected neighbors', () => {
+    expect(Array.from(outlineVertices(labels, triangles, new Set([1, 2])))).toEqual([0, 0, 0, 1, 1, 0])
+  })
+
+  it('marks nothing without a selection or when the parcel is not in this hemisphere', () => {
+    expect(Array.from(outlineVertices(labels, triangles, new Set()))).toEqual([0, 0, 0, 0, 0, 0])
+    expect(Array.from(outlineVertices(labels, triangles, new Set([10])))).toEqual([0, 0, 0, 0, 0, 0])
+  })
+
+  it('is drawn in the outline color and leaves the selected parcel and the rest as they were', () => {
+    const base = paintLabels(labels, table)
+    const without = new Float32Array(base.length)
+    const out = new Float32Array(base.length)
+    const selected = new Set([1])
+    applyHighlight(base, labels, selected, without)
+    applyHighlight(base, labels, selected, out, base, outlineVertices(labels, triangles, selected))
+    const line = linear(OUTLINE_COLOR).map((v) => Math.fround(v))
+    for (const i of [2, 3]) expect(rgbAt(out, i)).toEqual(line)
+    for (const i of [0, 1, 4, 5]) expect(rgbAt(out, i)).toEqual(rgbAt(without, i))
+  })
+
+  it('refuses an outline of the wrong length', () => {
+    const base = paintLabels(labels, table)
+    expect(() => applyHighlight(base, labels, new Set([1]), new Float32Array(base.length), base, new Uint8Array(3))).toThrow(DataError)
   })
 })

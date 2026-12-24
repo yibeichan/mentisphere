@@ -213,6 +213,8 @@ export function parseLabels(buffer: ArrayBuffer, nVertices: number, hemi: Hemi, 
 export const NEUTRAL_COLOR = '#9aa1a9'
 const DIM_COLOR = '#d9dde2'
 const DIM_MIX = 0.65
+/** Line around the selected parcels; darker than every parcel color as displayed (see LIGHTNESS_FLOOR). */
+export const OUTLINE_COLOR = '#14171a'
 
 function linearRgb(hex: string): [number, number, number] {
   const color = new Color(hex)
@@ -339,9 +341,33 @@ export function paintLabels(
 }
 
 /**
+ * Marks (1) the vertices just outside the selected parcels: not selected themselves, but in a
+ * triangle with a selected vertex. The line takes nothing from a selected parcel, so a small one
+ * keeps its color. Selected neighbors share one outline. `triangles` is as in borderVertices.
+ */
+export function outlineVertices(labels: Int32Array, triangles: ArrayLike<number>, selected: ReadonlySet<number>): Uint8Array {
+  const outline = new Uint8Array(labels.length)
+  if (selected.size === 0) return outline
+  const inside = new Uint8Array(labels.length)
+  for (let i = 0; i < labels.length; i++) if (selected.has(labels[i])) inside[i] = 1
+  for (let t = 0; t + 2 < triangles.length; t += 3) {
+    const a = triangles[t]
+    const b = triangles[t + 1]
+    const c = triangles[t + 2]
+    const n = inside[a] + inside[b] + inside[c]
+    if (n === 0 || n === 3) continue
+    if (!inside[a]) outline[a] = 1
+    if (!inside[b]) outline[b] = 1
+    if (!inside[c]) outline[c] = 1
+  }
+  return outline
+}
+
+/**
  * Writes `out` from `base`, keeping the selected labels at full color and fading the rest. Selected
  * vertices take their color from `plain` (the parcel colors without border shading, default `base`),
  * so a selected parcel is drawn without a border; unselected vertices keep their border shade.
+ * Vertices flagged in `outline` (see outlineVertices) take OUTLINE_COLOR.
  * With no selection the base colors are copied unchanged. Runs in place on a typed array.
  */
 export function applyHighlight(
@@ -350,19 +376,26 @@ export function applyHighlight(
   selected: ReadonlySet<number>,
   out: Float32Array,
   plain: Float32Array = base,
+  outline?: Uint8Array,
 ): void {
+  if (outline && outline.length !== labels.length) throw new DataError('outline array does not match the vertex count')
   if (selected.size === 0) {
     out.set(base)
     return
   }
   const dim = linearRgb(DIM_COLOR)
   const keep = 1 - DIM_MIX
+  const line = linearRgb(OUTLINE_COLOR)
   for (let i = 0; i < labels.length; i++) {
     const j = i * 3
     if (selected.has(labels[i])) {
       out[j] = plain[j]
       out[j + 1] = plain[j + 1]
       out[j + 2] = plain[j + 2]
+    } else if (outline && outline[i]) {
+      out[j] = line[0]
+      out[j + 1] = line[1]
+      out[j + 2] = line[2]
     } else {
       out[j] = base[j] * keep + dim[0] * DIM_MIX
       out[j + 1] = base[j + 1] * keep + dim[1] * DIM_MIX
