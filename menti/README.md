@@ -36,11 +36,13 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   and rejects a term that repeats an earlier entry's term (casefolded). The shipped
   table maps common terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
   HCP-MMP areas in both hemispheres, each cited to the page that ties the term to those areas:
-  Glasser et al. (2016), Supplementary Neuroanatomical Results, and for the retrosplenial terms also
+  Glasser et al. (2016), Supplementary Neuroanatomical Results, and for the scene-selective regions
   Sulpizio et al. (2020) and Rolls et al. (2024). `retrosplenial cortex`, `retrosplenial complex`
   and `RSC` return both readings of the name: area RSC (the anatomical retrosplenial cortex) and
   POS1, ProS and DVT, which the scene-selective region of fMRI studies spans; `retrosplenial scene
-  area` returns only POS1, ProS and DVT. A citation that relies on several sources lists them
+  area` returns only POS1, ProS and DVT. `parahippocampal place area` and `PPA` return PHA1-3 and VMV1-3,
+  the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
+  Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
 - fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
@@ -58,6 +60,15 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
+- The fsLR data folder has one volume atlas, `tians4` (subcortex), in the same space as the surface
+  atlases, so it answers every query too. A cortical point gets a `tians4` entry with status
+  `nearest` (null unless a subcortical voxel is within `--max-distance`), and a point in the
+  subcortex gets a `tians4` label and exit code 0 where the surface atlases alone would give 1 or 3.
+  Its grid is 2 mm, so a point with an odd integer coordinate lies on a voxel boundary and can be
+  `ambiguous`. `--atlas` limits the query to one atlas.
+- `resolve` ignores letter case, so `PGp` (an HCP-MMP parietal area) and `pGP` (the posterior
+  globus pallidus in `tians4`) match each other: either term returns both, with their atlas and
+  name. Pass `--atlas` to get one.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
@@ -111,6 +122,10 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   `..`, a backslash and so on are refused). `show` checks the path's grammar only, not whether the file exists: it writes the path into the link and
   neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
+
+The viewer does not draw volume atlases yet. A link for a `tians4` region (`atlas=tians4`) is
+printed without a warning; the viewer then says that `tians4` is a volume atlas, not drawn on
+the surface, and shows the first surface atlas.
 
 ## serve
 
