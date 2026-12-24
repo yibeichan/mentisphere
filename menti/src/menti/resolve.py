@@ -59,7 +59,8 @@ def _spaced_label(region: dict[str, Any]) -> str | None:
 
 
 def _bare_forms(region: dict[str, Any]) -> list[str]:
-    """Label and name without the region's own hemisphere prefix or suffix, when present."""
+    """Other exact forms: label and name without the region's own hemisphere part, and the label
+    with spaces for underscores ("Vis 1" and "Vis 1 (L)" for "LH_Vis_1")."""
     hemi = region.get("hemisphere")
     if hemi not in HEMI_PREFIXES:
         return []
