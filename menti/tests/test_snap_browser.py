@@ -216,10 +216,15 @@ def test_webgl_failure(data, frontend):
         capture(data, frontend, "v=1", browser_args=("--disable-3d-apis",))
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
 def test_browser_crash(data, frontend):
+    # Killed, not crashed with the Page.crash command: on some systems (GitHub's runners) Chromium then
+    # reports no crash for more than 30 seconds.
     async def crash(page):
-        session = await page.context.new_cdp_session(page)
-        asyncio.ensure_future(session.send("Page.crash")).add_done_callback(lambda f: f.exception())
+        renderers = browser_processes(os.getpid(), kind=b"--type=renderer")
+        assert renderers
+        for pid in renderers:
+            os.kill(pid, signal.SIGKILL)
         await asyncio.sleep(1)
 
     with pytest.raises(MentiError, match="the browser page crashed"):
@@ -274,15 +279,15 @@ def process_tree(root: int) -> set[int]:
     return pids
 
 
-def browser_processes(root: int) -> list[int]:
-    """The main Chromium processes below `root` (not its renderer or GPU processes)."""
+def browser_processes(root: int, kind: bytes | None = None) -> list[int]:
+    """The Chromium processes below `root` with the argument `kind`; without it, the main ones only."""
     found = []
     for pid in process_tree(root):
         try:
             command = Path(f"/proc/{pid}/cmdline").read_bytes()
         except OSError:
             continue
-        if b"--remote-debugging-pipe" in command and b"--type=" not in command:
+        if kind in command if kind else b"--remote-debugging-pipe" in command and b"--type=" not in command:
             found.append(pid)
     return found
 
