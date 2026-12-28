@@ -9,6 +9,7 @@ file is hashed and parsed from the same bytes.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import os
@@ -54,6 +55,11 @@ class AtlasDef:
     prefix: str = ""  # removed from every file label before the hemisphere prefix
     suffix: str = ""  # removed from the end of every file label
     hemi_prefix: tuple[str, str] = ("L_", "R_")
+    glossary: str = ""  # file of the same source that expands the label abbreviations
+
+    @property
+    def filenames(self) -> tuple[str, ...]:
+        return (self.filename, self.glossary) if self.glossary else (self.filename,)
 
 
 @dataclass(frozen=True)
@@ -73,7 +79,8 @@ def _schaefer(parcels: int, networks: int) -> AtlasDef:
         key=f"schaefer{parcels}-{networks}", source="schaefer2018",
         filename=f"Schaefer2018_{parcels}Parcels_{networks}Networks_order.dlabel.nii",
         per_hemi=parcels // 2, detail=f", {parcels} parcels, {networks} networks",
-        prefix=f"{networks}Networks_", hemi_prefix=("LH_", "RH_"))
+        prefix=f"{networks}Networks_", hemi_prefix=("LH_", "RH_"),
+        glossary=f"Yeo2011_{networks}networks_N1000.split_components.glossary.csv")
 
 
 REAL_SPEC = FslrSpec(
@@ -225,11 +232,44 @@ def _hex(rgba: tuple) -> str:
     return "#" + "".join(f"{round(float(c) * 255):02x}" for c in rgba[:3])  # nibabel keeps 0..1
 
 
-def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
+def parse_glossary(raw: bytes, where: str) -> dict[str, str]:
+    """Full words for each label without its parcel number, from the authors' glossary table.
+
+    The words are "network, component"; a network that is not split has the same text in both
+    columns and is named once. Repeated spaces in the file are dropped.
+    """
+    try:
+        rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise FslrError(f"{where}: not a readable CSV file: {exc}") from exc
+    if not rows or [c.strip().lower() for c in rows[0]] != ["label name", "network name", "full component name"]:
+        raise FslrError(f"{where}: unexpected header {rows[0] if rows else None}")
+    out: dict[str, str] = {}
+    for number, row in enumerate(rows[1:], start=2):
+        cells = [" ".join(c.split()) for c in row]
+        if len(cells) != 3 or not all(cells):
+            raise FslrError(f"{where}: row {number} does not have three filled columns")
+        label, network, component = cells
+        if label in out:
+            raise FslrError(f"{where}: repeated label {label!r}")
+        out[label] = network if component == network else f"{network}, {component}"
+    return out
+
+
+def _full_name(file_label: str, words: dict[str, str], where: str) -> str:
+    """`7Networks_LH_Cont_PFCl_1` -> `control, lateral prefrontal cortex 1`."""
+    stem, number = re.fullmatch(r"(.*?)(?:_([0-9]+))?", file_label, re.DOTALL).groups()
+    if stem not in words:
+        raise FslrError(f"{where}: the glossary has no entry for label {file_label!r}")
+    return words[stem] + (f" {number}" if number else "")
+
+
+def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec, glossary: bytes | None = None) -> ParsedAtlas:
     where = atlas.filename
     if not _ATLAS_KEY.fullmatch(atlas.key):
         raise FslrError(f"atlas key {atlas.key!r} is not valid in a link")
     ax_labels, ax_models, data = read_dlabel(raw, where)
+    words = None if glossary is None else parse_glossary(glossary, atlas.glossary)
 
     # label table
     rows: dict[int, dict] = {}
@@ -256,8 +296,9 @@ def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
             raise FslrError(f"{where}: duplicate label {label!r}")
         ids.add(region_id)
         body = label[len(atlas.hemi_prefix[HEMIS.index(hemi)]):]
+        text = body.replace("_", " ") if words is None else _full_name(str(name), words, where)
         rows[key] = {"index": int(key), "label": label, "id": region_id,
-                     "name": f"{body.replace('_', ' ')} ({hemi})", "hemisphere": hemi,
+                     "name": f"{text} ({hemi})", "hemisphere": hemi,
                      "color": _hex(rgba)}
     for hemi in HEMIS:
         count = sum(1 for r in rows.values() if r["hemisphere"] == hemi)
@@ -349,7 +390,7 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
             raise SourceError(f"source {key} is not in space {space}")
         needed[key] = source
     wanted = [(spec.surface_source, spec.surface_filename(h, s)) for h in HEMIS for s in SURFACES]
-    wanted += [(a.source, a.filename) for a in spec.atlases]
+    wanted += [(a.source, filename) for a in spec.atlases for filename in a.filenames]
     wanted += [(v.source, filename) for v in spec.volumes for filename in v.filenames]
     for key, filename in wanted:
         if filename not in {f.filename for f in source_files(needed[key])}:
@@ -365,7 +406,9 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
         for s in SURFACES:
             if not np.array_equal(surfaces[(h, s)].triangles, base):
                 raise FslrError(f"the {s} and midthickness {h} surfaces have different triangles")
-    atlases = {a.key: parse_atlas(raw[(a.source, a.filename)], a, spec) for a in spec.atlases}
+    atlases = {a.key: parse_atlas(raw[(a.source, a.filename)], a, spec,
+                                  raw[(a.source, a.glossary)] if a.glossary else None)
+               for a in spec.atlases}
     volumes = {v.key: parse_volume_atlas(*(raw[(v.source, name)] for name in v.filenames), v)
                for v in spec.volumes}
     keys = [a.key for a in [*spec.atlases, *spec.volumes]]
