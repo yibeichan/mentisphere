@@ -43,3 +43,11 @@ export function visibleHemis(view: ViewPreset, hemi: HemisphereChoice): Array<'L
 export function isRegionVisible(region: 'L' | 'R' | null, view: ViewPreset, hemi: HemisphereChoice): boolean {
   return region === null || visibleHemis(view, hemi).includes(region)
 }
+
+/**
+ * The drawn hemispheres of a surface that the camera can see. A lateral view with both looks from the
+ * right, so the right hemisphere covers the left one.
+ */
+export function surfaceHemisInSight(view: ViewPreset, hemi: HemisphereChoice): Array<'L' | 'R'> {
+  return view === 'lateral' && hemi === 'both' ? ['R'] : visibleHemis(view, hemi)
+}

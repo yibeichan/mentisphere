@@ -6,6 +6,7 @@ import DataBanner from './components/Controls/DataBanner'
 import NoDataPanel from './components/Controls/NoDataPanel'
 import SurfaceControls from './components/Controls/SurfaceControls'
 import SurfaceController from './components/Controls/SurfaceController'
+import SceneStatus from './components/Controls/SceneStatus'
 import SurfaceInfoPanel from './components/InfoPanel/SurfaceInfoPanel'
 import RegionSearch from './components/SearchBar/RegionSearch'
 import UrlNotice from './components/Controls/UrlNotice'
@@ -35,6 +36,7 @@ function App() {
           {mode === 'surface' ? <SurfaceControls /> : null}
           {mode === 'surface' ? <SurfaceController /> : null}
           <UrlNotice />
+          <SceneStatus />
           {/* A new canvas per mode, so the camera (z-up RAS space) is set up fresh when the surface appears. */}
           {mode === 'unavailable' ? (
             <NoDataPanel />

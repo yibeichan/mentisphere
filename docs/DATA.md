@@ -192,6 +192,10 @@ When nothing is served at `/data/` (both `build-manifest.json` and `catalog.json
 
 `MENTI_DATA` may be absolute or relative; a relative path is taken from the repository root, not from the folder `npm` started in. The development server prints one line at startup (`menti-data: ...`) saying which folder it serves, or that `MENTI_DATA` is not set or is not a folder.
 
+## Snapshots of a view
+
+`menti snap` (see `menti/README.md`) renders a view of a data folder to a PNG without opening a port: the browser's requests for `/data/...` are answered inside the `menti` process with the same rules as `menti serve`.
+
 ## Serving a data folder
 
 `menti serve` (see `menti/README.md`) serves a built data folder to the app over HTTP:

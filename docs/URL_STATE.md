@@ -107,6 +107,19 @@ inner wall is visible; `hemi` stays `both`. Regions of a volume atlas without a 
 are drawn with every `hemi`. `overlay` and `opacity` are held in the
 store; nothing renders them yet.
 
+## Drawn state
+
+The page has a hidden element `#menti-scene` for programs that need to know whether the view of the URL
+is on screen (`menti snap` waits for it). `data-state` is `loading` until frames with the complete scene
+have been rendered, again while a newer view loads, `ready` after that, and `error` when the view cannot
+be shown as asked; `data-problems` is a JSON list of the reasons (no or unusable data, the link notices
+above, an overlay, an atlas the folder cannot draw, a requested id that no hemisphere in sight highlights).
+`data-query` is the query of the view it describes. With `ready`, `data-size` is the canvas size
+(`[width, height]` in CSS pixels) the view was drawn at: the view is on screen only while the canvas
+container has that size, so a reader compares the two at the moment it reads. `data-frame` changes each
+time the view is drawn anew: a picture is good only if the marker and the container are the same before
+and after it. A new kind of scene reports through the `FrameReport` component.
+
 ## Links from the placeholder viewer
 
 Earlier versions drew 12 placeholder regions and wrote them as `proxy:<region id>` (for
