@@ -33,7 +33,7 @@ function SurfaceStage() {
 
   const notShown = useMemo(() => {
     if (!scene) return []
-    // The outline of a volume atlas is translucent, so no hemisphere covers the other one.
+    // The requested regions of a volume atlas are selected, and a selected region shows through what covers it.
     return scene.kind === 'volume'
       ? meshIdsNotShown(ids, scene.table, visibleHemis(view, hemi))
       : idsNotShown(ids, scene.table, scene.hemis, surfaceHemisInSight(view, hemi))

@@ -162,8 +162,9 @@ with a message, and no file is written:
   a medial view with both hemispheres, or a left hemisphere id of a surface atlas in a lateral view with
   both (the right hemisphere covers the left one). The message names the `--hemi` to pass or, for ids on both
   hemispheres, `--view superior` or one snapshot per hemisphere. `show` accepts these;
-- anything the page would list in its link notice or a banner (ignored parameter, unknown atlas or id),
-  missing or unusable data, or a surface the data folder lacks;
+- anything the page would list in its link notice or as an error (ignored parameter, unknown atlas or id),
+  missing or unusable data, or, for a surface atlas, a surface the data folder lacks. The banner for demo
+  data and the one for a volume atlas without a brain outline do not stop the snapshot;
 - `--overlay`: the viewer does not draw overlays yet;
 - a page error, a renderer error, no WebGL, a browser crash, or no drawn view within `--timeout`
   seconds (default 60, 1 to 600). A picture during which the view changed is taken again, within the

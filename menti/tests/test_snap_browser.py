@@ -155,7 +155,7 @@ def test_regions_of_a_volume_atlas(data, frontend, tmp_path):
     before, after = blob_pixels(plain), blob_pixels(selected)
     assert before["red"] > 200 and before["green"] > 200, before
     assert after["red"] > 200 and after["green"] < 20, after  # the others are faded
-    # the outline is translucent, so a left region is in sight from the right
+    # a selected region shows through what covers it, so a left region is in sight from the right
     assert take(data, frontend, lateral, "demo-sub:blob_1") == 0
     # blob_3 has no hemisphere and is drawn with either
     assert take(data, frontend, middle, "demo-sub:blob_3", "--hemi", "left") == 0
