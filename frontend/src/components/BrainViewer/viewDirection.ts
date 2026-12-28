@@ -35,3 +35,11 @@ export function visibleHemis(view: ViewPreset, hemi: HemisphereChoice): Array<'L
   if (hemi === 'right') return ['R']
   return view === 'medial' ? ['L'] : ['L', 'R']
 }
+
+/**
+ * Whether a region mesh of a volume atlas is drawn: a left or right region follows the drawn
+ * hemispheres, and a region without a hemisphere is drawn with every choice.
+ */
+export function isRegionVisible(region: 'L' | 'R' | null, view: ViewPreset, hemi: HemisphereChoice): boolean {
+  return region === null || visibleHemis(view, hemi).includes(region)
+}

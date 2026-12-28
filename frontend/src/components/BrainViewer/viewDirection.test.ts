@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
-import { viewDirection, visibleHemis } from './viewDirection'
+import { isRegionVisible, viewDirection, visibleHemis } from './viewDirection'
 
 describe('viewDirection', () => {
   it('looks at a single hemisphere from its outer side for lateral and from the inner side for medial', () => {
@@ -38,5 +38,15 @@ describe('visibleHemis', () => {
       const [drawn] = visibleHemis('medial', hemi)
       expect(Math.sign(x)).toBe(drawn === 'L' ? 1 : -1)
     }
+  })
+})
+
+describe('isRegionVisible', () => {
+  it('follows the drawn hemispheres, and always draws a region without one', () => {
+    expect(isRegionVisible('L', 'lateral', 'left')).toBe(true)
+    expect(isRegionVisible('R', 'lateral', 'left')).toBe(false)
+    expect(isRegionVisible('R', 'lateral', 'both')).toBe(true)
+    expect(isRegionVisible('R', 'medial', 'both')).toBe(false)
+    for (const hemi of ['left', 'right', 'both'] as const) expect(isRegionVisible(null, 'medial', hemi)).toBe(true)
   })
 })

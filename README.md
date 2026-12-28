@@ -7,19 +7,20 @@ MentiSphere is an early prototype. The React/Three.js frontend draws the brain f
 ## What Works Today
 
 - Both hemispheres of a data folder's surface, colored by the selected atlas, with an atlas switch and midthickness and inflated surfaces, plus very inflated when the data folder has it.
+- Volume atlases drawn as one mesh per region inside a translucent outline of the brain, when the data folder has them (the demo dataset does).
 - Click or search to select a region; the side panel shows its id, name, atlas, hemisphere, license and citation.
 - Hemisphere and view controls (lateral, medial, top, bottom, front, back); atlas, selection, surface, hemisphere and view are in the URL, so a link reopens the same view ([docs/URL_STATE.md](docs/URL_STATE.md)).
 - A banner for synthetic demo data, and an error instead of wrong colors when the data is inconsistent.
 - A page that says how to build and serve a data folder when none is available.
 - CI for frontend build/lint/typecheck and backend tests.
-- Unit tests for data parsing, label validation, URL state and the dev data server; Playwright end-to-end tests on the synthetic demo dataset covering the surface, atlas switch, selection, URL state, data errors and the no-data page.
+- Unit tests for data parsing, label validation, URL state and the dev data server; Playwright end-to-end tests on the synthetic demo dataset covering the surface, volume meshes, atlas switch, selection, URL state, data errors and the no-data page.
 
 ## Roadmap
 
 Planned, on top of the viewer:
 
 - fsaverage cortical surfaces and more atlases: Desikan-Killiany (DK/DKT), Harvard-Oxford, Julich-Brain and Brodmann. The fsLR 32k surfaces with HCP-MMP 1.0 and Schaefer 2018 are built already.
-- Real subcortical meshes in the viewer. The Tian S4 subcortical atlas and its meshes are built already; more subcortical atlases are planned.
+- More subcortical atlases. The Tian S4 subcortical atlas and its meshes are built already, and the viewer draws volume atlases.
 - A command-line tool, `menti`, with `resolve`, `at`, `show`, `snap` and `serve`: it resolves region names and coordinates to atlas parcels and produces links and snapshots of exact views.
 - Overlays of your own result files, read from local paths.
 - Function information only from cited sources.
