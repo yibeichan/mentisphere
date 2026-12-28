@@ -7,6 +7,10 @@
 # The terms for scene-selective regions (retrosplenial, parahippocampal place area) cite
 # Sulpizio et al. (2020), Rolls et al. (2024) or both, some alongside the atlas paper. A citation
 # that relies on several sources joins them with " | ", so a quote never contains " | ".
+# Tian S4 terms (tians4 ids) cite the nomenclature table the atlas authors publish with the atlas
+# (Tian et al. 2020). A term for a structure the atlas divides maps to all of its scale IV regions.
+# Quotes list the table's rows for the term, in its order, joined with " ... "; the table prints
+# THA-VAs as "THA-Vas". Names such as "anterior thalamus" are the atlas's divisions, not nuclei.
 #
 # Entry format:
 #   - term: "<name people use>"
@@ -173,8 +177,8 @@ aliases:
     ids: ["hcpmmp1:L_TGd", "hcpmmp1:L_TGv", "hcpmmp1:R_TGd", "hcpmmp1:R_TGv"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 46: “The temporal polar cortex was divided into two areas, TGd and TGv.”"
   - term: "hippocampus"
-    ids: ["hcpmmp1:L_H", "hcpmmp1:R_H"]
-    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “including the hippocampus (H)”"
+    ids: ["hcpmmp1:L_H", "hcpmmp1:R_H", "tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-body-lh", "tians4:HIP-tail-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh", "tians4:HIP-body-rh", "tians4:HIP-tail-rh"]
+    citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “including the hippocampus (H)” | Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus HIP ... Anterior hippocampus aHIP ... Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l ... Posterior hippocampus pHIP ... Hippocampus body HIP-body ... Hippocampus tail HIP-tail”"
   - term: "presubiculum"
     ids: ["hcpmmp1:L_PreS", "hcpmmp1:R_PreS"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 44: “presubiculum (PreS)”"
@@ -193,3 +197,210 @@ aliases:
   - term: "piriform cortex"
     ids: ["hcpmmp1:L_Pir", "hcpmmp1:R_Pir"]
     citation: "Glasser MF et al. (2016) A multi-modal parcellation of human cerebral cortex. Nature 536:171-178. Supplementary Neuroanatomical Results, p. 40: “the Piriform cortex Pir”"
+  - term: "HIP"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-body-lh", "tians4:HIP-tail-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh", "tians4:HIP-body-rh", "tians4:HIP-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus HIP ... Anterior hippocampus aHIP ... Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l ... Posterior hippocampus pHIP ... Hippocampus body HIP-body ... Hippocampus tail HIP-tail”"
+  - term: "anterior hippocampus"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior hippocampus aHIP ... Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l”"
+  - term: "aHIP"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior hippocampus aHIP ... Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l”"
+  - term: "hippocampus head, medial division"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2”"
+  - term: "HIP-head-m"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2”"
+  - term: "hippocampus head"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l”"
+  - term: "hippocampal head"
+    ids: ["tians4:HIP-head-m1-lh", "tians4:HIP-head-m2-lh", "tians4:HIP-head-l-lh", "tians4:HIP-head-m1-rh", "tians4:HIP-head-m2-rh", "tians4:HIP-head-l-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus head, medial division HIP-head-m ... Subdivision1 HIP-head-m1 ... Subdivision2 HIP-head-m2 ... Hippocampus head, lateral division HIP-head-l”"
+  - term: "hippocampus head, lateral division"
+    ids: ["tians4:HIP-head-l-lh", "tians4:HIP-head-l-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus head, lateral division HIP-head-l”"
+  - term: "posterior hippocampus"
+    ids: ["tians4:HIP-body-lh", "tians4:HIP-tail-lh", "tians4:HIP-body-rh", "tians4:HIP-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior hippocampus pHIP ... Hippocampus body HIP-body ... Hippocampus tail HIP-tail”"
+  - term: "pHIP"
+    ids: ["tians4:HIP-body-lh", "tians4:HIP-tail-lh", "tians4:HIP-body-rh", "tians4:HIP-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior hippocampus pHIP ... Hippocampus body HIP-body ... Hippocampus tail HIP-tail”"
+  - term: "hippocampus body"
+    ids: ["tians4:HIP-body-lh", "tians4:HIP-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus body HIP-body”"
+  - term: "hippocampal body"
+    ids: ["tians4:HIP-body-lh", "tians4:HIP-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus body HIP-body”"
+  - term: "hippocampus tail"
+    ids: ["tians4:HIP-tail-lh", "tians4:HIP-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus tail HIP-tail”"
+  - term: "hippocampal tail"
+    ids: ["tians4:HIP-tail-lh", "tians4:HIP-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Hippocampus tail HIP-tail”"
+  - term: "thalamus"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-DP-lh", "tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh", "tians4:THA-DP-rh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Thalamus THA ... Anterior thalamus aTHA ... Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm ... Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip ... Posterior thalamus pTHA ... Dorsoposterior thalamus THA-DP ... Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "THA"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-DP-lh", "tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh", "tians4:THA-DP-rh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Thalamus THA ... Anterior thalamus aTHA ... Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm ... Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip ... Posterior thalamus pTHA ... Dorsoposterior thalamus THA-DP ... Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "anterior thalamus"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior thalamus aTHA ... Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm ... Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "aTHA"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior thalamus aTHA ... Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm ... Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "dorsoanterior thalamus"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm”"
+  - term: "THA-DA"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAm-lh", "tians4:THA-DAl-rh", "tians4:THA-DAm-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoanterior thalamus THA-DA ... Lateral dorsoanterior thalamus THA-DAl ... Medial dorsoanterior thalamus THA-DAm”"
+  - term: "lateral dorsoanterior thalamus"
+    ids: ["tians4:THA-DAl-lh", "tians4:THA-DAl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Lateral dorsoanterior thalamus THA-DAl”"
+  - term: "medial dorsoanterior thalamus"
+    ids: ["tians4:THA-DAm-lh", "tians4:THA-DAm-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Medial dorsoanterior thalamus THA-DAm”"
+  - term: "ventroanterior thalamus"
+    ids: ["tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "THA-VA"
+    ids: ["tians4:THA-VAs-lh", "tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-VAs-rh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroanterior thalamus THA-VA ... Superior ventroanterior thalamus THA-Vas ... Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "superior ventroanterior thalamus"
+    ids: ["tians4:THA-VAs-lh", "tians4:THA-VAs-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Superior ventroanterior thalamus THA-Vas”"
+  - term: "inferior ventroanterior thalamus"
+    ids: ["tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "THA-VAi"
+    ids: ["tians4:THA-VAia-lh", "tians4:THA-VAip-lh", "tians4:THA-VAia-rh", "tians4:THA-VAip-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Inferior ventroanterior thalamus THA-VAi ... Anterior division THA-VAia ... Posterior division THA-VAip”"
+  - term: "posterior thalamus"
+    ids: ["tians4:THA-DP-lh", "tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-DP-rh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior thalamus pTHA ... Dorsoposterior thalamus THA-DP ... Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "pTHA"
+    ids: ["tians4:THA-DP-lh", "tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-DP-rh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior thalamus pTHA ... Dorsoposterior thalamus THA-DP ... Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "dorsoposterior thalamus"
+    ids: ["tians4:THA-DP-lh", "tians4:THA-DP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoposterior thalamus THA-DP”"
+  - term: "ventroposterior thalamus"
+    ids: ["tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "THA-VP"
+    ids: ["tians4:THA-VPm-lh", "tians4:THA-VPl-lh", "tians4:THA-VPm-rh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroposterior thalamus THA-VP ... Medial ventroposterior thalamus THA-VPm ... Lateral ventroposterior thalamus THA-VPl”"
+  - term: "medial ventroposterior thalamus"
+    ids: ["tians4:THA-VPm-lh", "tians4:THA-VPm-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Medial ventroposterior thalamus THA-VPm”"
+  - term: "lateral ventroposterior thalamus"
+    ids: ["tians4:THA-VPl-lh", "tians4:THA-VPl-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Lateral ventroposterior thalamus THA-VPl”"
+  - term: "amygdala"
+    ids: ["tians4:lAMY-lh", "tians4:mAMY-lh", "tians4:lAMY-rh", "tians4:mAMY-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Amygdala AMY ... Lateral amygdala lAMY ... Medial amygdala mAMY”"
+  - term: "AMY"
+    ids: ["tians4:lAMY-lh", "tians4:mAMY-lh", "tians4:lAMY-rh", "tians4:mAMY-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Amygdala AMY ... Lateral amygdala lAMY ... Medial amygdala mAMY”"
+  - term: "lateral amygdala"
+    ids: ["tians4:lAMY-lh", "tians4:lAMY-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Lateral amygdala lAMY”"
+  - term: "medial amygdala"
+    ids: ["tians4:mAMY-lh", "tians4:mAMY-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Medial amygdala mAMY”"
+  - term: "caudate nucleus"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-VA-lh", "tians4:CAU-tail-lh", "tians4:CAU-body-lh", "tians4:CAU-DA-rh", "tians4:CAU-VA-rh", "tians4:CAU-tail-rh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Caudate nucleus CAU ... Anterior caudate aCAU ... Dorsoanterior caudate CAU-DA ... Ventroanterior caudate CAU-VA ... Posterior caudate pCAU ... Caudate tail CAU-tail ... Caudate body CAU-body”"
+  - term: "CAU"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-VA-lh", "tians4:CAU-tail-lh", "tians4:CAU-body-lh", "tians4:CAU-DA-rh", "tians4:CAU-VA-rh", "tians4:CAU-tail-rh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Caudate nucleus CAU ... Anterior caudate aCAU ... Dorsoanterior caudate CAU-DA ... Ventroanterior caudate CAU-VA ... Posterior caudate pCAU ... Caudate tail CAU-tail ... Caudate body CAU-body”"
+  - term: "caudate"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-VA-lh", "tians4:CAU-tail-lh", "tians4:CAU-body-lh", "tians4:CAU-DA-rh", "tians4:CAU-VA-rh", "tians4:CAU-tail-rh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Caudate nucleus CAU ... Anterior caudate aCAU ... Dorsoanterior caudate CAU-DA ... Ventroanterior caudate CAU-VA ... Posterior caudate pCAU ... Caudate tail CAU-tail ... Caudate body CAU-body”"
+  - term: "anterior caudate"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-VA-lh", "tians4:CAU-DA-rh", "tians4:CAU-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior caudate aCAU ... Dorsoanterior caudate CAU-DA ... Ventroanterior caudate CAU-VA”"
+  - term: "aCAU"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-VA-lh", "tians4:CAU-DA-rh", "tians4:CAU-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior caudate aCAU ... Dorsoanterior caudate CAU-DA ... Ventroanterior caudate CAU-VA”"
+  - term: "dorsoanterior caudate"
+    ids: ["tians4:CAU-DA-lh", "tians4:CAU-DA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoanterior caudate CAU-DA”"
+  - term: "ventroanterior caudate"
+    ids: ["tians4:CAU-VA-lh", "tians4:CAU-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroanterior caudate CAU-VA”"
+  - term: "posterior caudate"
+    ids: ["tians4:CAU-tail-lh", "tians4:CAU-body-lh", "tians4:CAU-tail-rh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior caudate pCAU ... Caudate tail CAU-tail ... Caudate body CAU-body”"
+  - term: "pCAU"
+    ids: ["tians4:CAU-tail-lh", "tians4:CAU-body-lh", "tians4:CAU-tail-rh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior caudate pCAU ... Caudate tail CAU-tail ... Caudate body CAU-body”"
+  - term: "caudate tail"
+    ids: ["tians4:CAU-tail-lh", "tians4:CAU-tail-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Caudate tail CAU-tail”"
+  - term: "caudate body"
+    ids: ["tians4:CAU-body-lh", "tians4:CAU-body-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Caudate body CAU-body”"
+  - term: "nucleus accumbens"
+    ids: ["tians4:NAc-shell-lh", "tians4:NAc-core-lh", "tians4:NAc-shell-rh", "tians4:NAc-core-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens* NAc ... Nucleus accumbens, shell NAc-shell ... Nucleus accumbens, core NAc-core ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "NAc"
+    ids: ["tians4:NAc-shell-lh", "tians4:NAc-core-lh", "tians4:NAc-shell-rh", "tians4:NAc-core-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens* NAc ... Nucleus accumbens, shell NAc-shell ... Nucleus accumbens, core NAc-core ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "nucleus accumbens, shell"
+    ids: ["tians4:NAc-shell-lh", "tians4:NAc-shell-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens, shell NAc-shell ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "nucleus accumbens shell"
+    ids: ["tians4:NAc-shell-lh", "tians4:NAc-shell-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens, shell NAc-shell ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "nucleus accumbens, core"
+    ids: ["tians4:NAc-core-lh", "tians4:NAc-core-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens, core NAc-core ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "nucleus accumbens core"
+    ids: ["tians4:NAc-core-lh", "tians4:NAc-core-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Nucleus accumbens, core NAc-core ... *The nucleus accumbens subdivisions bear moderate resemblance to the anatomical shell and core of the NAc and have thus been named as such. However, this correspondence was not formally tested.”"
+  - term: "putamen"
+    ids: ["tians4:PUT-DA-lh", "tians4:PUT-VA-lh", "tians4:PUT-DP-lh", "tians4:PUT-VP-lh", "tians4:PUT-DA-rh", "tians4:PUT-VA-rh", "tians4:PUT-DP-rh", "tians4:PUT-VP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Putamen PUT ... Anterior putamen aPUT ... Dorsoanterior putamen PUT-DA ... Ventroanterior putamen PUT-VA ... Posterior putamen pPUT ... Dorsoposterior putamen PUT-DP ... Ventroposterior putamen PUT-VP”"
+  - term: "PUT"
+    ids: ["tians4:PUT-DA-lh", "tians4:PUT-VA-lh", "tians4:PUT-DP-lh", "tians4:PUT-VP-lh", "tians4:PUT-DA-rh", "tians4:PUT-VA-rh", "tians4:PUT-DP-rh", "tians4:PUT-VP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Putamen PUT ... Anterior putamen aPUT ... Dorsoanterior putamen PUT-DA ... Ventroanterior putamen PUT-VA ... Posterior putamen pPUT ... Dorsoposterior putamen PUT-DP ... Ventroposterior putamen PUT-VP”"
+  - term: "anterior putamen"
+    ids: ["tians4:PUT-DA-lh", "tians4:PUT-VA-lh", "tians4:PUT-DA-rh", "tians4:PUT-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior putamen aPUT ... Dorsoanterior putamen PUT-DA ... Ventroanterior putamen PUT-VA”"
+  - term: "aPUT"
+    ids: ["tians4:PUT-DA-lh", "tians4:PUT-VA-lh", "tians4:PUT-DA-rh", "tians4:PUT-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior putamen aPUT ... Dorsoanterior putamen PUT-DA ... Ventroanterior putamen PUT-VA”"
+  - term: "dorsoanterior putamen"
+    ids: ["tians4:PUT-DA-lh", "tians4:PUT-DA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoanterior putamen PUT-DA”"
+  - term: "ventroanterior putamen"
+    ids: ["tians4:PUT-VA-lh", "tians4:PUT-VA-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroanterior putamen PUT-VA”"
+  - term: "posterior putamen"
+    ids: ["tians4:PUT-DP-lh", "tians4:PUT-VP-lh", "tians4:PUT-DP-rh", "tians4:PUT-VP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior putamen pPUT ... Dorsoposterior putamen PUT-DP ... Ventroposterior putamen PUT-VP”"
+  - term: "pPUT"
+    ids: ["tians4:PUT-DP-lh", "tians4:PUT-VP-lh", "tians4:PUT-DP-rh", "tians4:PUT-VP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior putamen pPUT ... Dorsoposterior putamen PUT-DP ... Ventroposterior putamen PUT-VP”"
+  - term: "dorsoposterior putamen"
+    ids: ["tians4:PUT-DP-lh", "tians4:PUT-DP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Dorsoposterior putamen PUT-DP”"
+  - term: "ventroposterior putamen"
+    ids: ["tians4:PUT-VP-lh", "tians4:PUT-VP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Ventroposterior putamen PUT-VP”"
+  - term: "globus pallidus"
+    ids: ["tians4:aGP-lh", "tians4:pGP-lh", "tians4:aGP-rh", "tians4:pGP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Globus pallidus GP ... Anterior globus pallidus aGP ... Posterior globus pallidus pGP”"
+  - term: "GP"
+    ids: ["tians4:aGP-lh", "tians4:pGP-lh", "tians4:aGP-rh", "tians4:pGP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Globus pallidus GP ... Anterior globus pallidus aGP ... Posterior globus pallidus pGP”"
+  - term: "anterior globus pallidus"
+    ids: ["tians4:aGP-lh", "tians4:aGP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Anterior globus pallidus aGP”"
+  - term: "posterior globus pallidus"
+    ids: ["tians4:pGP-lh", "tians4:pGP-rh"]
+    citation: "Tian Y et al. (2020) Topographic organization of the human subcortex unveiled with functional connectivity gradients. Nat Neurosci 23:1421-1432. Nomenclature for 3T parcellation hierarchy, github.com/yetianmed/subcortex, commit dcad934, p. 1 (Table 2): “Posterior globus pallidus pGP”"
