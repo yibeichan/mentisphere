@@ -7,9 +7,10 @@ import { useSurfaceSource } from '@/data/useSurfaceSource'
 import { useBrainStore } from '@/store/brainStore'
 import SurfaceBrain from './SurfaceBrain'
 import SurfaceCamera from './SurfaceCamera'
-import { visibleHemis } from './viewDirection'
+import VolumeBrain, { VOLUME_FRAME_MARGIN } from './VolumeBrain'
+import { isRegionVisible, visibleHemis } from './viewDirection'
 
-/** The loaded atlas on its surface, with a camera framed on the hemispheres being shown. */
+/** The loaded atlas, on its surface or as region meshes, with a camera framed on what is being shown. */
 function SurfaceStage() {
   const source = useSurfaceSource()
   const surface = useBrainStore((state) => state.surface)
@@ -18,10 +19,12 @@ function SurfaceStage() {
   const hemi = useBrainStore((state) => state.hemi)
   const sceneState = useDataStore((state) => state.scene)
   const scene =
-    source && sceneState.status === 'ready' && sceneState.key === sceneKey(source.atlas.key, surface) ? sceneState.scene : null
+    source && sceneState.status === 'ready' && sceneState.key === sceneKey(source.atlas, surface) ? sceneState.scene : null
 
   const bounds = useMemo(() => {
     if (!scene) return []
+    // A volume atlas is framed on its meshes, not on the much larger shell around them.
+    if (scene.kind === 'volume') return scene.regions.filter((r) => isRegionVisible(r.row.hemisphere, view, hemi)).map((r) => r.bounds)
     return visibleHemis(view, hemi).map((h) => scene.hemis[h].bounds)
   }, [scene, view, hemi])
 
@@ -32,8 +35,15 @@ function SurfaceStage() {
   return (
     <>
       <directionalLight ref={headlight} intensity={0.9} />
-      {scene ? <SurfaceBrain scene={scene} /> : null}
-      <SurfaceCamera bounds={bounds} view={view} viewRequest={viewRequest} hemi={hemi} />
+      {scene?.kind === 'surface' ? <SurfaceBrain scene={scene} /> : null}
+      {scene?.kind === 'volume' ? <VolumeBrain scene={scene} /> : null}
+      <SurfaceCamera
+        bounds={bounds}
+        view={view}
+        viewRequest={viewRequest}
+        hemi={hemi}
+        margin={scene?.kind === 'volume' && scene.shell ? VOLUME_FRAME_MARGIN : undefined}
+      />
     </>
   )
 }
