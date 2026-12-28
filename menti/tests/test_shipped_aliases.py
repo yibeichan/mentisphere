@@ -83,6 +83,14 @@ def test_every_area_is_named_in_its_quote(shipped):
                 f"{a.term!r}: area {area} is not named in the quoted text")
 
 
+def test_parahippocampal_place_area_is_the_six_areas_both_sources_name(shipped):
+    """The quotes also name V3, V4, V8 and VVC, so the check above would accept those areas."""
+    by_term = {a.term: a.ids for a in shipped}
+    expected = {f"hcpmmp1:{h}_{area}{n}" for h in "LR" for area in ("PHA", "VMV") for n in (1, 2, 3)}
+    for term in ("parahippocampal place area", "PPA"):
+        assert set(by_term[term]) == expected
+
+
 def _real_catalog():
     root = os.environ.get("MENTI_DATA")
     if not root or not (Path(root) / "catalog.json").is_file():

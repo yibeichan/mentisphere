@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 import { surfaceHemisInSight } from '@/components/BrainViewer/viewDirection'
-import { idsNotShown } from './notShown'
+import { idsNotShown, meshIdsNotShown } from './notShown'
 import { parseTable } from './surfaceData'
 
 const table = parseTable(
@@ -58,5 +58,27 @@ describe('idsNotShown with ids on both hemispheres', () => {
   it('names a vertexless region', () => {
     const none = { L: { labels: Int32Array.from([0]) }, R: { labels: Int32Array.from([0]) } }
     expect(idsNotShown(['a:L_1'], table, none, ['L'])[0]).toContain('has no vertex on the drawn surface')
+  })
+})
+
+describe('meshIdsNotShown', () => {
+  const meshes = parseTable(
+    [
+      { index: 1, label: 'a-lh', id: 'v:a-lh', name: 'a (L)', hemisphere: 'L', color: '#112233' },
+      { index: 2, label: 'a-rh', id: 'v:a-rh', name: 'a (R)', hemisphere: 'R', color: '#112234' },
+      { index: 3, label: 'mid', id: 'v:mid', name: 'mid', hemisphere: null, color: '#112235' },
+    ],
+    'v',
+  )
+
+  it('is empty for regions of a drawn hemisphere and for a region without one', () => {
+    expect(meshIdsNotShown(['v:a-lh', 'v:a-rh', 'v:mid'], meshes, ['L', 'R'])).toEqual([])
+    expect(meshIdsNotShown(['v:mid'], meshes, ['L'])).toEqual([])
+    expect(meshIdsNotShown(['v:mid'], meshes, ['R'])).toEqual([])
+  })
+
+  it('names a region of a hemisphere that is not drawn and an id the atlas does not have', () => {
+    expect(meshIdsNotShown(['v:a-rh'], meshes, ['L'])[0]).toContain('v:a-rh is not in sight in this view: pass --hemi right')
+    expect(meshIdsNotShown(['v:other'], meshes, ['L', 'R'])[0]).toContain('is not a region of the drawn atlas')
   })
 })

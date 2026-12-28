@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo } from 'react'
-import { DoubleSide } from 'three'
+import { DoubleSide, type BufferAttribute } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { applyHighlight, nearestVertex, selectedIndices, type Hemi } from '@/data/surfaceData'
+import { applyHighlight, nearestVertex, outlineVertices, selectedIndices, type Hemi } from '@/data/surfaceData'
 import { visibleHemis } from './viewDirection'
-import type { HemiScene, SurfaceScene } from '@/data/loadScene'
+import { disposeScene, type HemiScene, type SurfaceScene } from '@/data/loadScene'
 import { useBrainStore } from '@/store/brainStore'
 
 /** Pointer travel in pixels above which a press and release is a drag; the canvas uses the same limit for background clicks. */
@@ -19,7 +19,8 @@ interface HemiMeshProps {
 function HemiMesh({ data, selected, onPick }: HemiMeshProps) {
   // Colors are rewritten in place in the geometry's own array; no geometry is rebuilt.
   useEffect(() => {
-    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array, data.plainColors)
+    const outline = outlineVertices(data.labels, (data.geometry.index as BufferAttribute).array, selected)
+    applyHighlight(data.baseColors, data.labels, selected, data.colorAttribute.array as Float32Array, data.plainColors, outline)
     data.colorAttribute.needsUpdate = true
   }, [data, selected])
 
@@ -46,6 +47,8 @@ function SurfaceBrain({ scene }: { scene: SurfaceScene }) {
   const view = useBrainStore((state) => state.view)
   const selectAtlasRegion = useBrainStore((state) => state.selectAtlasRegion)
   const selected = useMemo(() => selectedIndices(ids, scene.table), [ids, scene.table])
+  // Freed once the meshes are gone: a frame drawn before that would upload the geometries again.
+  useEffect(() => () => disposeScene(scene), [scene])
 
   const onPick = (pickedHemi: Hemi, vertex: number) => {
     const label = scene.hemis[pickedHemi].labels[vertex]

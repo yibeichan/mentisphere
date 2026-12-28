@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Build the fsLR 32k surfaces and cortical atlases from the licensed source files.
+"""Build the fsLR 32k surfaces, cortical atlases and subcortical atlas from the source files.
 
-Reads the HCP S1200 group-average surfaces (GIFTI) and the HCP-MMP 1.0 and Schaefer 2018
-parcellations (CIFTI dlabel) from a sources folder, checks them, and writes a data folder
-in the layout of docs/DATA.md. Every file is hashed and parsed from the same bytes.
+Reads the HCP S1200 group-average surfaces (GIFTI), the HCP-MMP 1.0 and Schaefer 2018
+parcellations (CIFTI dlabel) and the Tian S4 subcortical atlas (NIfTI, see volume.py) from a
+sources folder, checks them, and writes a data folder in the layout of docs/DATA.md. Every
+file is hashed and parsed from the same bytes.
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import os
@@ -21,8 +23,9 @@ import numpy as np
 from nibabel.cifti2 import cifti2_axes
 from nibabel.cifti2.parse_cifti2 import Cifti2Parser
 
-from .buildio import resolve_created, tool_version, write_glb, write_json
+from .buildio import REGION_ID, FslrError, resolve_created, tool_version, write_glb, write_json
 from .sources import AcquiredFile, ManualAcquisition, Source, SourceError, assert_buildable, source_files
+from .volume import VolumeDef, parse_volume_atlas, write_volume_atlas
 
 LAYOUT_VERSION = 0
 TEMPLATE = "fsLR-32k"
@@ -38,13 +41,8 @@ SURFACES = {
     "inflated": ("inflated", "Inflated"),
     "veryinflated": ("very_inflated", "VeryInflated"),
 }
-_REGION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._-]*")
 _ATLAS_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _I32 = np.iinfo(np.int32)
-
-
-class FslrError(ValueError):
-    """A source file is missing, altered or does not have the expected content."""
 
 
 @dataclass(frozen=True)
@@ -57,6 +55,11 @@ class AtlasDef:
     prefix: str = ""  # removed from every file label before the hemisphere prefix
     suffix: str = ""  # removed from the end of every file label
     hemi_prefix: tuple[str, str] = ("L_", "R_")
+    glossary: str = ""  # file of the same source that expands the label abbreviations
+
+    @property
+    def filenames(self) -> tuple[str, ...]:
+        return (self.filename, self.glossary) if self.glossary else (self.filename,)
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,7 @@ class FslrSpec:
     n_triangles: int
     surface_source: str
     atlases: tuple[AtlasDef, ...]
+    volumes: tuple[VolumeDef, ...] = ()
 
     def surface_filename(self, hemi: str, surface: str) -> str:
         return f"S1200.{hemi}.{SURFACES[surface][0]}_MSMAll.32k_fs_LR.surf.gii"
@@ -75,7 +79,8 @@ def _schaefer(parcels: int, networks: int) -> AtlasDef:
         key=f"schaefer{parcels}-{networks}", source="schaefer2018",
         filename=f"Schaefer2018_{parcels}Parcels_{networks}Networks_order.dlabel.nii",
         per_hemi=parcels // 2, detail=f", {parcels} parcels, {networks} networks",
-        prefix=f"{networks}Networks_", hemi_prefix=("LH_", "RH_"))
+        prefix=f"{networks}Networks_", hemi_prefix=("LH_", "RH_"),
+        glossary=f"Yeo2011_{networks}networks_N1000.split_components.glossary.csv")
 
 
 REAL_SPEC = FslrSpec(
@@ -85,6 +90,12 @@ REAL_SPEC = FslrSpec(
                  "Q1-Q6_RelatedValidation210.CorticalAreas_dil_Final_Final_Areas_Group_Colors"
                  ".32k_fs_LR.dlabel.nii", per_hemi=180, suffix="_ROI"),
         _schaefer(100, 7), _schaefer(100, 17), _schaefer(400, 7), _schaefer(400, 17)),
+    volumes=(
+        VolumeDef("tians4", "tians4", "Tian_Subcortex_S4_3T.nii", "Tian_Subcortex_S4_3T_label.txt",
+                  "Tian_Subcortex_S4_3T_COG.txt", shape=(91, 109, 91),
+                  affine=((-2.0, 0.0, 0.0, 90.0), (0.0, 2.0, 0.0, -126.0), (0.0, 0.0, 2.0, -72.0),
+                          (0.0, 0.0, 0.0, 1.0)),
+                  n_labels=54),),
 )
 
 
@@ -221,11 +232,44 @@ def _hex(rgba: tuple) -> str:
     return "#" + "".join(f"{round(float(c) * 255):02x}" for c in rgba[:3])  # nibabel keeps 0..1
 
 
-def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
+def parse_glossary(raw: bytes, where: str) -> dict[str, str]:
+    """Full words for each label without its parcel number, from the authors' glossary table.
+
+    The words are "network, component"; a network that is not split has the same text in both
+    columns and is named once. Repeated spaces in the file are dropped.
+    """
+    try:
+        rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise FslrError(f"{where}: not a readable CSV file: {exc}") from exc
+    if not rows or [c.strip().lower() for c in rows[0]] != ["label name", "network name", "full component name"]:
+        raise FslrError(f"{where}: unexpected header {rows[0] if rows else None}")
+    out: dict[str, str] = {}
+    for number, row in enumerate(rows[1:], start=2):
+        cells = [" ".join(c.split()) for c in row]
+        if len(cells) != 3 or not all(cells):
+            raise FslrError(f"{where}: row {number} does not have three filled columns")
+        label, network, component = cells
+        if label in out:
+            raise FslrError(f"{where}: repeated label {label!r}")
+        out[label] = network if component == network else f"{network}, {component}"
+    return out
+
+
+def _full_name(file_label: str, words: dict[str, str], where: str) -> str:
+    """`7Networks_LH_Cont_PFCl_1` -> `control, lateral prefrontal cortex 1`."""
+    stem, number = re.fullmatch(r"(.*?)(?:_([0-9]+))?", file_label, re.DOTALL).groups()
+    if stem not in words:
+        raise FslrError(f"{where}: the glossary has no entry for label {file_label!r}")
+    return words[stem] + (f" {number}" if number else "")
+
+
+def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec, glossary: bytes | None = None) -> ParsedAtlas:
     where = atlas.filename
     if not _ATLAS_KEY.fullmatch(atlas.key):
         raise FslrError(f"atlas key {atlas.key!r} is not valid in a link")
     ax_labels, ax_models, data = read_dlabel(raw, where)
+    words = None if glossary is None else parse_glossary(glossary, atlas.glossary)
 
     # label table
     rows: dict[int, dict] = {}
@@ -246,14 +290,15 @@ def parse_atlas(raw: bytes, atlas: AtlasDef, spec: FslrSpec) -> ParsedAtlas:
                             f"{atlas.hemi_prefix} or nothing after it")
         hemi = sides[0]
         region_id = f"{atlas.key}:{label}"
-        if not _REGION_ID.fullmatch(region_id):
+        if not REGION_ID.fullmatch(region_id):
             raise FslrError(f"{where}: region id {region_id!r} is not valid in a link")
         if region_id in ids:
             raise FslrError(f"{where}: duplicate label {label!r}")
         ids.add(region_id)
         body = label[len(atlas.hemi_prefix[HEMIS.index(hemi)]):]
+        text = body.replace("_", " ") if words is None else _full_name(str(name), words, where)
         rows[key] = {"index": int(key), "label": label, "id": region_id,
-                     "name": f"{body.replace('_', ' ')} ({hemi})", "hemisphere": hemi,
+                     "name": f"{text} ({hemi})", "hemisphere": hemi,
                      "color": _hex(rgba)}
     for hemi in HEMIS:
         count = sum(1 for r in rows.values() if r["hemisphere"] == hemi)
@@ -331,7 +376,8 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
     created_value = resolve_created(created, env_name=None)
     by_key = {s.key: s for s in manifest}
     needed: dict[str, Source] = {}
-    for key in [spec.surface_source, *dict.fromkeys(a.source for a in spec.atlases)]:
+    volume_sources = {v.source for v in spec.volumes}
+    for key in [spec.surface_source, *dict.fromkeys(a.source for a in [*spec.atlases, *spec.volumes])]:
         if key not in by_key:
             raise SourceError(f"the manifest has no source {key!r}")
         source = by_key[key]
@@ -339,11 +385,13 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
             assert_buildable(source)
         except SourceError as exc:
             raise SourceError(f"source {key} cannot be built: {exc}") from exc
-        if source.space is None or source.space.value != TEMPLATE:
-            raise SourceError(f"source {key} is not in space {TEMPLATE}")
+        space = CATALOG_SPACE if key in volume_sources else TEMPLATE
+        if source.space is None or source.space.value != space:
+            raise SourceError(f"source {key} is not in space {space}")
         needed[key] = source
     wanted = [(spec.surface_source, spec.surface_filename(h, s)) for h in HEMIS for s in SURFACES]
-    wanted += [(a.source, a.filename) for a in spec.atlases]
+    wanted += [(a.source, filename) for a in spec.atlases for filename in a.filenames]
+    wanted += [(v.source, filename) for v in spec.volumes for filename in v.filenames]
     for key, filename in wanted:
         if filename not in {f.filename for f in source_files(needed[key])}:
             raise SourceError(f"the manifest does not list {filename} for source {key}")
@@ -358,8 +406,13 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
         for s in SURFACES:
             if not np.array_equal(surfaces[(h, s)].triangles, base):
                 raise FslrError(f"the {s} and midthickness {h} surfaces have different triangles")
-    atlases = {a.key: parse_atlas(raw[(a.source, a.filename)], a, spec) for a in spec.atlases}
-    if len(atlases) != len(spec.atlases):
+    atlases = {a.key: parse_atlas(raw[(a.source, a.filename)], a, spec,
+                                  raw[(a.source, a.glossary)] if a.glossary else None)
+               for a in spec.atlases}
+    volumes = {v.key: parse_volume_atlas(*(raw[(v.source, name)] for name in v.filenames), v)
+               for v in spec.volumes}
+    keys = [a.key for a in [*spec.atlases, *spec.volumes]]
+    if len(set(keys)) != len(keys):
         raise FslrError("duplicate atlas key")
     _check_outdir(outdir)
 
@@ -387,6 +440,12 @@ def build_fslr(outdir: Path, sources_dir: Path, manifest: list[Source], created:
         catalog_atlases.append({"key": a.key, "name": source.name + a.detail, "kind": "surface",
                                 "template": TEMPLATE, "space": CATALOG_SPACE,
                                 "citation": _citation(source), "license": source.license.name})
+    for v in spec.volumes:
+        source = needed[v.source]
+        regions += write_volume_atlas(outdir, v, volumes[v.key], CATALOG_SPACE, "mentisphere-pipeline build-fslr")
+        catalog_atlases.append({"key": v.key, "name": source.name, "kind": "volume", "template": None,
+                                "space": CATALOG_SPACE, "citation": _citation(source),
+                                "license": source.license.name})
     write_json(outdir / "catalog.json", {"layout_version": LAYOUT_VERSION, "demo": False,
                                          "atlases": catalog_atlases, "regions": regions})
     write_json(outdir / "build-manifest.json", _manifest(created_value, True, needed))

@@ -22,7 +22,7 @@ function SurfaceInfoPanel() {
   const otherCount = ids.length - shown.length
   const id = shown[0] ?? null
   // Name and hemisphere come from the label table the colors came from; the catalog was checked against it on load.
-  const table = atlas && sceneState.status === 'ready' && sceneState.key === sceneKey(atlas.key, surface) ? sceneState.scene.table : null
+  const table = atlas && sceneState.status === 'ready' && sceneState.key === sceneKey(atlas, surface) ? sceneState.scene.table : null
   const region = id && table ? (table.byId.get(id) ?? null) : null
   const hidden = region?.hemisphere && !visibleHemis(view, hemi).includes(region.hemisphere) ? region.hemisphere : null
 
@@ -93,14 +93,14 @@ function SurfaceInfoPanel() {
             {`${id} is not a region of this atlas.`}
           </div>
         ) : sceneState.status === 'error' ? (
-          <p className="text-sm text-slate-600">{`${id} cannot be shown until the surface has loaded.`}</p>
+          <p className="text-sm text-slate-600">{`${id} cannot be shown until the atlas has loaded.`}</p>
         ) : (
           <p className="text-sm text-slate-600">Loading region...</p>
         )
       ) : (
         <div className="rounded border border-dashed border-slate-300 bg-white p-4">
           <p className="text-sm leading-6 text-slate-600">
-            Click a region on the surface or search by name to see its id, atlas and source.
+            Click a region {atlas?.kind === 'volume' ? 'mesh' : 'on the surface'} or search by name to see its id, atlas and source.
           </p>
         </div>
       )}

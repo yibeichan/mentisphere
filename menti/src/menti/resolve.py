@@ -8,9 +8,11 @@ exact   casefolded equality with a region's id, label or name, or with the
         label or name without its hemisphere part ("V1" for label "L_V1" or
         name "V1 (L)"), which matches every region of that name, in each
         hemisphere and each atlas that has one. A region matched exactly that
-        an alias also names keeps that alias's citation.
+        an alias also names keeps that alias's citation. Regions whose id, label
+        or name also has the term's letter case come first.
 alias   casefolded equality with an alias term (citation attached)
-fuzzy   term appears as a whole token inside the label or name (score 0.95), or
+fuzzy   term appears as a whole token inside the label, the label with spaces for
+        underscores ("PFCl 1" in "LH_Cont_PFCl_1") or the name (score 0.95), or
         difflib ratio >= FUZZY_THRESHOLD. A fuzzy match is dropped when its digit
         tokens differ from the term's, so "parcel 1" never returns "parcel 10"
         or "parcel 3".
@@ -48,8 +50,18 @@ def _fuzzy(term: str, text: str) -> float | None:
 HEMI_PREFIXES = {"L": ("L_", "LH_"), "R": ("R_", "RH_")}
 
 
+def _spaced_label(region: dict[str, Any]) -> str | None:
+    """`LH_Cont_PFCl_1` as `Cont PFCl 1 (L)`; None for a label without such parts."""
+    hemi, label = region.get("hemisphere"), str(region["label"])
+    for prefix in HEMI_PREFIXES.get(hemi, ()):
+        if label.startswith(prefix) and "_" in label[len(prefix):]:
+            return f"{label[len(prefix):].replace('_', ' ')} ({hemi})"
+    return None
+
+
 def _bare_forms(region: dict[str, Any]) -> list[str]:
-    """Label and name without the region's own hemisphere prefix or suffix, when present."""
+    """Other exact forms: label and name without the region's own hemisphere part, and the label
+    with spaces for underscores ("Vis 1" and "Vis 1 (L)" for "LH_Vis_1")."""
     hemi = region.get("hemisphere")
     if hemi not in HEMI_PREFIXES:
         return []
@@ -62,6 +74,9 @@ def _bare_forms(region: dict[str, Any]) -> list[str]:
     suffix = f" ({hemi})"
     if name.endswith(suffix):
         out.append(name[:-len(suffix)])
+    spaced = _spaced_label(region)
+    if spaced:
+        out += [spaced[:-len(suffix)], spaced]
     return out
 
 
@@ -93,6 +108,8 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
     by_id = {r["id"]: r for r in regions}
     found: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
+    typed = " ".join(term.split())
+    same_case: set[str] = set()
 
     def offer(cand: dict[str, Any]) -> None:
         cur = found.get(cand["id"])
@@ -103,10 +120,13 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
             found[cand["id"]] = cand
 
     for r in regions:
-        for text in [str(r[f]) for f in ("id", "label", "name")] + _bare_forms(r):
-            if normalize(text) == q:
-                offer(_candidate(r, "exact", text, 1.0))
-                break
+        forms = [text for text in [str(r[f]) for f in ("id", "label", "name")] + _bare_forms(r)
+                 if normalize(text) == q]
+        if forms:
+            cased = [text for text in forms if " ".join(text.split()) == typed]
+            if cased:
+                same_case.add(r["id"])
+            offer(_candidate(r, "exact", (cased or forms)[0], 1.0))
 
     for alias in aliases:
         if normalize(alias.term) != q:
@@ -127,13 +147,14 @@ def resolve(data: Data, term: str, aliases: list[Alias], atlas: str | None = Non
 
     for r in regions:
         best = None
-        for field in ("label", "name"):
-            score = _fuzzy(q, normalize(str(r[field])))
+        for text in (str(r["label"]), str(r["name"]), _spaced_label(r)):
+            score = _fuzzy(q, normalize(text)) if text else None
             if score is not None and (best is None or score > best[0]):
-                best = (score, str(r[field]))
+                best = (score, text)
         if best:
             offer(_candidate(r, "fuzzy", best[1], best[0]))
 
     ordered = sorted(found.values(),
-                     key=lambda c: (TIERS[c["match_type"]], -c["score"], c["atlas"], c["id"]))
+                     key=lambda c: (TIERS[c["match_type"]], -c["score"], c["id"] not in same_case,
+                                    c["atlas"], c["id"]))
     return ordered, warnings

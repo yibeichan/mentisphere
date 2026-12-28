@@ -6,20 +6,26 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { Surface } from '@/state/viewUrl'
 import {
   checkHemisphereSide,
+  checkMesh,
+  checkRegionMesh,
   crossCheckCatalog,
   DataError,
   HEMIS,
+  isPathKey,
   borderVertices,
   paintLabels,
   parseCatalog,
   parseLabels,
   parseManifest,
   parseTable,
+  shellTemplate,
   type BuildManifest,
   type Catalog,
   type CatalogAtlas,
+  type CatalogRegion,
   type Hemi,
   type LabelTable,
+  type TableRow,
 } from './surfaceData'
 
 export const DATA_ROOT = '/data/'
@@ -39,11 +45,36 @@ export interface HemiScene {
 }
 
 export interface SurfaceScene {
+  kind: 'surface'
   atlas: CatalogAtlas
   surface: Surface
   table: LabelTable
   hemis: Record<Hemi, HemiScene>
 }
+
+/** One mesh without vertex data of its own: a region of a volume atlas, or one hemisphere of the shell. */
+export interface MeshPart {
+  geometry: BufferGeometry
+  bounds: Sphere
+}
+
+export interface RegionMesh extends MeshPart {
+  row: TableRow
+}
+
+export interface VolumeScene {
+  kind: 'volume'
+  atlas: CatalogAtlas
+  table: LabelTable
+  regions: RegionMesh[]
+  /** Midthickness surfaces outlining the brain; null when no surface atlas shares the atlas's space. */
+  shell: Record<Hemi, MeshPart> | null
+}
+
+export type Scene = SurfaceScene | VolumeScene
+
+/** Meshes of a volume atlas that are fetched at the same time. */
+export const MESH_CONCURRENCY = 6
 
 /** Raised when /data/ is not served at all (404, network failure, or an HTML fallback page). */
 export class DataUnavailable extends Error {
@@ -187,19 +218,98 @@ async function loadHemi(atlas: CatalogAtlas, surface: Surface, hemi: Hemi, table
   return { hemi, geometry, labels, baseColors, plainColors, colorAttribute, bounds: geometry.boundingSphere as Sphere, border }
 }
 
-export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {
-  if (atlas.kind !== 'surface' || atlas.template === null) throw new DataError(`atlas ${atlas.key} is not a surface atlas`)
+/** The label table of an atlas, checked against the catalog. */
+async function loadTable(atlas: CatalogAtlas, catalog: Catalog): Promise<LabelTable> {
   const table = parseTable(
     await fetchJson(`labels/${atlas.key}/table.json`).catch(missing(`labels/${atlas.key}/table.json is not in the data folder`)),
     atlas.key,
   )
   crossCheckCatalog(catalog, atlas.key, table)
-  const hemis = await Promise.all(HEMIS.map((hemi) => loadHemi(atlas, surface, hemi, table)))
-  return { atlas, surface, table, hemis: { L: hemis[0], R: hemis[1] } }
+  return table
 }
 
-export function disposeScene(scene: SurfaceScene): void {
-  for (const hemi of HEMIS) scene.hemis[hemi].geometry.dispose()
+export async function loadScene(atlas: CatalogAtlas, surface: Surface, catalog: Catalog): Promise<SurfaceScene> {
+  if (atlas.kind !== 'surface' || atlas.template === null) throw new DataError(`atlas ${atlas.key} is not a surface atlas`)
+  const table = await loadTable(atlas, catalog)
+  const hemis = await Promise.all(HEMIS.map((hemi) => loadHemi(atlas, surface, hemi, table)))
+  return { kind: 'surface', atlas, surface, table, hemis: { L: hemis[0], R: hemis[1] } }
+}
+
+/**
+ * Runs `task` on every item, at most `limit` at a time. After a failure, or once `signal` is
+ * aborted, no further item is started; an aborted run fails instead of returning a partial result.
+ */
+async function mapLimited<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>, signal?: AbortSignal): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  let failed = false
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      if (signal?.aborted) throw new DataError('the load was abandoned')
+      const i = next++
+      try {
+        results[i] = await task(items[i])
+      } catch (error) {
+        failed = true
+        throw error
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+function meshPart(geometry: BufferGeometry): MeshPart {
+  geometry.computeBoundingSphere()
+  return { geometry, bounds: geometry.boundingSphere as Sphere }
+}
+
+async function loadRegionMesh(atlas: CatalogAtlas, row: TableRow, regions: readonly CatalogRegion[]): Promise<RegionMesh> {
+  if (!isPathKey(row.label)) throw new DataError(`the label of ${row.id} cannot be used as a file name`)
+  const path = `subcortex/${atlas.key}/${row.label}.glb`
+  const bytes = await fetchBytes(path).catch(missing(`the mesh of region ${row.id} is not in the data folder`))
+  const geometry = await parseGlb(bytes, path)
+  const mean = checkMesh(geometry.getAttribute('position'), (geometry.index as BufferAttribute).array, path)
+  // loadTable has checked that the catalog lists exactly the regions of the table.
+  checkRegionMesh(regions.find((region) => region.id === row.id) as CatalogRegion, mean, regions, path)
+  return { row, ...meshPart(geometry) }
+}
+
+async function loadShellHemi(template: string, hemi: Hemi): Promise<MeshPart> {
+  const path = `surfaces/${template}/${hemi}.midthickness.glb`
+  const bytes = await fetchBytes(path).catch(missing(`the midthickness surface of template ${template} (${hemi}) is not in the data folder`))
+  const geometry = await parseGlb(bytes, path)
+  const mean = checkMesh(geometry.getAttribute('position'), (geometry.index as BufferAttribute).array, path)
+  checkHemisphereSide(hemi, mean[0], path)
+  return meshPart(geometry)
+}
+
+/**
+ * One mesh per region of a volume atlas, and the shell of a surface template in the same space.
+ * Aborting `signal` stops the mesh requests that have not started yet and fails the load.
+ */
+export async function loadVolumeScene(atlas: CatalogAtlas, catalog: Catalog, signal?: AbortSignal): Promise<VolumeScene> {
+  if (atlas.kind !== 'volume') throw new DataError(`atlas ${atlas.key} is not a volume atlas`)
+  const table = await loadTable(atlas, catalog)
+  if (table.rows.length === 0) throw new DataError(`atlas ${atlas.key} has no regions`)
+  const template = shellTemplate(catalog, atlas)
+  const listed = catalog.regions.filter((region) => region.atlas === atlas.key)
+  const [regions, shell] = await Promise.all([
+    mapLimited(table.rows, MESH_CONCURRENCY, (row) => loadRegionMesh(atlas, row, listed), signal),
+    template === null
+      ? null
+      : Promise.all(HEMIS.map((hemi) => loadShellHemi(template, hemi))).then(([L, R]) => ({ L, R })),
+  ])
+  return { kind: 'volume', atlas, table, regions, shell }
+}
+
+export function disposeScene(scene: Scene): void {
+  if (scene.kind === 'surface') {
+    for (const hemi of HEMIS) scene.hemis[hemi].geometry.dispose()
+    return
+  }
+  for (const region of scene.regions) region.geometry.dispose()
+  if (scene.shell) for (const hemi of HEMIS) scene.shell[hemi].geometry.dispose()
 }
 
 const probes = new Map<string, Promise<boolean>>()

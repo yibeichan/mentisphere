@@ -125,11 +125,49 @@ def test_views_surfaces_and_sizes(data, frontend, tmp_path):
     (["demo:R_8", "--view", "medial"], "pass --hemi right"),
     (["demo:L_2"], "pass --hemi left"),  # behind the right hemisphere in the default view
     (["--surface", "veryinflated"], "veryinflated surface"),
+    (["demo-sub:blob_2", "--hemi", "left"], "pass --hemi right"),
+    (["demo-sub:blob_2", "--view", "medial"], "pass --hemi right"),
+    (["demo-sub:blob_1", "demo-sub:blob_2", "--hemi", "left"], "--view superior"),
 ])
 def test_what_cannot_be_shown_leaves_no_file(data, frontend, tmp_path, capsys, args, message):
     assert take(data, frontend, tmp_path / "a.png", *args) == 2
     assert message in capsys.readouterr().err
     assert os.listdir(tmp_path) == []
+
+
+def blob_pixels(path: Path) -> dict[str, int]:
+    """Pixels with the full color of the left (red) and right (green) demo blobs, in the middle of the canvas."""
+    im = image(path)
+    crop = im.crop((0, im.height // 8, im.width // 2, 3 * im.height // 4))
+    counts = {"red": 0, "green": 0}
+    for r, g, b in zip(*[iter(crop.tobytes())] * 3):
+        if r - g > 70 and r - b > 40:
+            counts["red"] += 1
+        elif g - r > 50 and g - b > 40:
+            counts["green"] += 1
+    return counts
+
+
+def test_regions_of_a_volume_atlas(data, frontend, tmp_path):
+    plain, selected, lateral, middle = (tmp_path / f"{n}.png" for n in ("plain", "selected", "lateral", "middle"))
+    assert take(data, frontend, plain, "--atlas", "demo-sub", "--view", "superior") == 0
+    assert take(data, frontend, selected, "demo-sub:blob_1", "--view", "superior") == 0
+    before, after = blob_pixels(plain), blob_pixels(selected)
+    assert before["red"] > 200 and before["green"] > 200, before
+    assert after["red"] > 200 and after["green"] < 20, after  # the others are faded
+    # the outline is translucent, so a left region is in sight from the right
+    assert take(data, frontend, lateral, "demo-sub:blob_1") == 0
+    # blob_3 has no hemisphere and is drawn with either
+    assert take(data, frontend, middle, "demo-sub:blob_3", "--hemi", "left") == 0
+
+
+def test_a_missing_region_mesh_leaves_no_file(data, frontend, tmp_path, capsys):
+    broken = tmp_path / "data"
+    shutil.copytree(data, broken)
+    (broken / "subcortex/demo-sub/blob_2.glb").unlink()
+    assert take(broken, frontend, tmp_path / "a.png", "demo-sub:blob_1", "--view", "superior") == 2
+    assert "the mesh of region demo-sub:blob_2 is not in the data folder" in capsys.readouterr().err
+    assert not (tmp_path / "a.png").exists()
 
 
 def test_broken_data_leaves_no_file(data, frontend, tmp_path, capsys):

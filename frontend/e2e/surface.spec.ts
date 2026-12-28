@@ -6,6 +6,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PNG } from 'pngjs'
 
+// The page may repeat a request that a test has already seen answered (StrictMode runs effects twice).
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 const RIGHT = '/?v=1&atlas=demo&hemi=right&view=lateral&surface=inflated'
 const LEFT = '/?v=1&atlas=demo&hemi=left&view=lateral&surface=inflated'
 
@@ -51,13 +56,17 @@ async function waitForSurface(page: Page) {
   await expect.poll(async () => distanceFromBackground(await pixelUpRight(page))).toBeGreaterThan(40)
 }
 
-test('shows the demo banner, the surface atlas switch', async ({ page }) => {
+test('shows the demo banner and the atlas switch', async ({ page }) => {
   await page.goto('/')
 
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('synthetic demo data')
   await expect(page.getByRole('status', { name: 'Demo data' })).toContainText('docs/DATA.md')
   const atlas = page.getByRole('combobox', { name: 'Atlas' })
-  await expect(atlas.locator('option')).toHaveText(['Demo parcellation (synthetic)', 'Second demo parcellation (synthetic)'])
+  await expect(atlas.locator('option')).toHaveText([
+    'Demo parcellation (synthetic)',
+    'Demo subcortical blobs (synthetic)',
+    'Second demo parcellation (synthetic)',
+  ])
   await expect(page.getByRole('status', { name: 'No data folder' })).toHaveCount(0)
   await waitForSurface(page)
 })
@@ -100,6 +109,27 @@ test('the URL highlights the region it names and a click elsewhere moves the hig
 
   // The same pixel is full color when its region is selected and faded when another one is.
   expect(spread(selected)).toBeGreaterThan(spread(faded) + 20)
+})
+
+/** Canvas pixels at least as dark as a lit outline. */
+async function darkPixels(page: Page): Promise<number> {
+  const png = PNG.sync.read(await page.locator('canvas').screenshot())
+  let n = 0
+  for (let i = 0; i < png.data.length; i += 4) if (Math.max(png.data[i], png.data[i + 1], png.data[i + 2]) < 60) n++
+  return n
+}
+
+test('a selected region in view gets a dark outline', async ({ page }) => {
+  // Both views fade the right hemisphere; only the second has its selected region in it.
+  await page.goto(`${RIGHT}&ids=demo:L_1`)
+  await expect(page.locator('aside code')).toHaveText('demo:L_1')
+  await waitForSurface(page)
+  const without = await darkPixels(page)
+
+  await page.goto(`${RIGHT}&ids=demo:R_8`)
+  await expect(page.locator('aside code')).toHaveText('demo:R_8')
+  await waitForSurface(page)
+  await expect.poll(() => darkPixels(page)).toBeGreaterThan(without + 500)
 })
 
 test('selection keeps ids of other atlases and a click on the background clears only this atlas', async ({ page }) => {

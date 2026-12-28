@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import struct
 from datetime import datetime, timezone
 from importlib import metadata
@@ -13,6 +14,12 @@ from pathlib import Path
 import numpy as np
 
 CREATED_ENV = "MENTI_DEMO_CREATED"
+# a region id that the app accepts in a link
+REGION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+class FslrError(ValueError):
+    """A source file is missing, altered or does not have the expected content."""
 
 
 def write_glb(path: Path, positions: np.ndarray, indices: np.ndarray,

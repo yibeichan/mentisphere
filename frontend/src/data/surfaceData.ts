@@ -44,7 +44,11 @@ export interface CatalogRegion {
   index: number
   name: string
   hemisphere: Hemi | null
+  /** Mean position of the region in the atlas's space, when the catalog states it. */
+  centroid?: Point
 }
+
+export type Point = [number, number, number]
 
 export interface Catalog {
   atlases: CatalogAtlas[]
@@ -88,6 +92,14 @@ function parseHemisphere(value: unknown, what: string): Hemi | null {
   if (value === null || value === undefined) return null
   if (value === 'L' || value === 'R') return value
   throw new DataError(`${what}: hemisphere must be "L", "R" or null`)
+}
+
+function parseCentroid(value: unknown, id: string): Point | undefined {
+  if (value === null || value === undefined) return undefined
+  if (!Array.isArray(value) || value.length !== 3 || !value.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+    throw new DataError(`catalog.json: the centroid of ${id} must be three numbers`)
+  }
+  return value as Point
 }
 
 export function parseManifest(raw: unknown): BuildManifest {
@@ -143,7 +155,8 @@ export function parseCatalog(raw: unknown): Catalog {
     if (!isValidRegionId(id)) throw new DataError(`catalog.json: region id ${id} is not valid in a link`)
     const index = entry.index
     if (typeof index !== 'number' || !Number.isInteger(index)) throw new DataError(`catalog.json: region ${id} needs an integer index`)
-    return { id, atlas, label, index, name, hemisphere: parseHemisphere(entry.hemisphere, `region ${id}`) }
+    const hemisphere = parseHemisphere(entry.hemisphere, `region ${id}`)
+    return { id, atlas, label, index, name, hemisphere, centroid: parseCentroid(entry.centroid, id) }
   })
   return { atlases, regions }
 }
@@ -213,6 +226,8 @@ export function parseLabels(buffer: ArrayBuffer, nVertices: number, hemi: Hemi, 
 export const NEUTRAL_COLOR = '#9aa1a9'
 const DIM_COLOR = '#d9dde2'
 const DIM_MIX = 0.65
+/** Line around the selected parcels; darker than every parcel color as displayed (see LIGHTNESS_FLOOR). */
+export const OUTLINE_COLOR = '#14171a'
 
 function linearRgb(hex: string): [number, number, number] {
   const color = new Color(hex)
@@ -283,6 +298,17 @@ function displayRgb(hex: string): Rgb {
   return liftToFloor(linearRgb(hex))
 }
 
+/** Meshes fade further than parcels: a selected region may be small, muted in color and partly covered. */
+const MESH_DIM_MIX = 0.85
+
+/** Display color (linear RGB) of a region mesh: its table color as on a surface, faded when another region is selected. */
+export function regionColor(hex: string, faded: boolean): Rgb {
+  const rgb = displayRgb(hex)
+  if (!faded) return rgb
+  const dim = linearRgb(DIM_COLOR)
+  return rgb.map((v, i) => v * (1 - MESH_DIM_MIX) + dim[i] * MESH_DIM_MIX) as Rgb
+}
+
 /** Share of its parcel color a border vertex keeps (linear RGB), so parcel outlines read as darker lines. */
 export const BORDER_SHADE = 0.55
 
@@ -339,9 +365,33 @@ export function paintLabels(
 }
 
 /**
+ * Marks (1) the vertices just outside the selected parcels: not selected themselves, but in a
+ * triangle with a selected vertex. The line takes nothing from a selected parcel, so a small one
+ * keeps its color. Selected neighbors share one outline. `triangles` is as in borderVertices.
+ */
+export function outlineVertices(labels: Int32Array, triangles: ArrayLike<number>, selected: ReadonlySet<number>): Uint8Array {
+  const outline = new Uint8Array(labels.length)
+  if (selected.size === 0) return outline
+  const inside = new Uint8Array(labels.length)
+  for (let i = 0; i < labels.length; i++) if (selected.has(labels[i])) inside[i] = 1
+  for (let t = 0; t + 2 < triangles.length; t += 3) {
+    const a = triangles[t]
+    const b = triangles[t + 1]
+    const c = triangles[t + 2]
+    const n = inside[a] + inside[b] + inside[c]
+    if (n === 0 || n === 3) continue
+    if (!inside[a]) outline[a] = 1
+    if (!inside[b]) outline[b] = 1
+    if (!inside[c]) outline[c] = 1
+  }
+  return outline
+}
+
+/**
  * Writes `out` from `base`, keeping the selected labels at full color and fading the rest. Selected
  * vertices take their color from `plain` (the parcel colors without border shading, default `base`),
  * so a selected parcel is drawn without a border; unselected vertices keep their border shade.
+ * Vertices flagged in `outline` (see outlineVertices) take OUTLINE_COLOR.
  * With no selection the base colors are copied unchanged. Runs in place on a typed array.
  */
 export function applyHighlight(
@@ -350,19 +400,26 @@ export function applyHighlight(
   selected: ReadonlySet<number>,
   out: Float32Array,
   plain: Float32Array = base,
+  outline?: Uint8Array,
 ): void {
+  if (outline && outline.length !== labels.length) throw new DataError('outline array does not match the vertex count')
   if (selected.size === 0) {
     out.set(base)
     return
   }
   const dim = linearRgb(DIM_COLOR)
   const keep = 1 - DIM_MIX
+  const line = linearRgb(OUTLINE_COLOR)
   for (let i = 0; i < labels.length; i++) {
     const j = i * 3
     if (selected.has(labels[i])) {
       out[j] = plain[j]
       out[j + 1] = plain[j + 1]
       out[j + 2] = plain[j + 2]
+    } else if (outline && outline[i]) {
+      out[j] = line[0]
+      out[j + 1] = line[1]
+      out[j + 2] = line[2]
     } else {
       out[j] = base[j] * keep + dim[0] * DIM_MIX
       out[j + 1] = base[j + 1] * keep + dim[1] * DIM_MIX
@@ -414,6 +471,46 @@ export function nearestVertex(
   return best
 }
 
+/** Checks that a mesh has finite vertices and whole triangles that refer to them, and returns the mean vertex. */
+export function checkMesh(positions: PositionAccessor & { count: number }, triangles: ArrayLike<number>, where: string): Point {
+  if (positions.count === 0 || triangles.length === 0) throw new DataError(`${where} is an empty mesh`)
+  const sum: Point = [0, 0, 0]
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i)
+    const y = positions.getY(i)
+    const z = positions.getZ(i)
+    if (!Number.isFinite(x + y + z)) throw new DataError(`${where} has a vertex that is not a finite number`)
+    sum[0] += x
+    sum[1] += y
+    sum[2] += z
+  }
+  if (triangles.length % 3 !== 0) throw new DataError(`${where} has an incomplete triangle`)
+  for (let i = 0; i < triangles.length; i++) {
+    if (!(triangles[i] < positions.count)) throw new DataError(`${where} has a triangle pointing outside its vertices`)
+  }
+  return [sum[0] / positions.count, sum[1] / positions.count, sum[2] / positions.count]
+}
+
+/**
+ * Checks one region mesh of a volume atlas, given its mean vertex. A left or right region must
+ * have its mean x on that side; a region without a hemisphere may lie anywhere. The mean must not
+ * be closer to another region's catalog centroid than to the region's own, which catches mesh files
+ * swapped within one hemisphere; the check is skipped where the catalog states no centroid.
+ */
+export function checkRegionMesh(region: CatalogRegion, mean: Point, regions: readonly CatalogRegion[], where: string): void {
+  const { hemisphere: hemi, centroid } = region
+  if (hemi !== null && (hemi === 'L' ? !(mean[0] < 0) : !(mean[0] > 0))) {
+    throw new DataError(`${where}: the ${hemi} region ${region.id} has mean x ${mean[0].toFixed(1)}, on the wrong side; the mesh files may be swapped`)
+  }
+  if (!centroid) return
+  const distance = (point: Point) => Math.hypot(mean[0] - point[0], mean[1] - point[1], mean[2] - point[2])
+  const own = distance(centroid)
+  const nearer = regions.find((other) => other.id !== region.id && other.centroid && distance(other.centroid) < own)
+  if (nearer) {
+    throw new DataError(`${where}: the mesh of region ${region.id} lies where the catalog puts ${nearer.id}; the mesh files may be swapped`)
+  }
+}
+
 /**
  * Midthickness surfaces keep the left hemisphere at negative x and the right at positive x,
  * so a mean x on the wrong side means the mesh files are swapped. Inflated surfaces are not
@@ -445,14 +542,26 @@ export function crossCheckCatalog(catalog: Catalog, atlasKey: string, table: Lab
   }
 }
 
-/** The surface atlas to draw: the requested one when the catalog lists it, else the first. */
+/** The atlases the viewer can draw, in catalog order: every surface atlas and volume atlas. */
+export function drawableAtlases(catalog: Catalog): CatalogAtlas[] {
+  return catalog.atlases.filter((atlas) => atlas.kind === 'volume' || atlas.template !== null)
+}
+
+/**
+ * The template whose midthickness surface outlines the brain around a volume atlas: that of the
+ * first surface atlas in the same coordinate space, or null when no surface atlas shares it.
+ */
+export function shellTemplate(catalog: Catalog, volume: CatalogAtlas): string | null {
+  if (volume.space === '') return null
+  return surfaceAtlases(catalog).find((atlas) => atlas.space === volume.space)?.template ?? null
+}
+
+/** The atlas to draw: the requested one when the catalog lists it, else the first surface atlas. */
 export function chooseAtlas(catalog: Catalog, requested: string | null): { atlas: CatalogAtlas; note: string | null } {
   const surfaces = surfaceAtlases(catalog)
   const first = surfaces[0]
   if (requested === null) return { atlas: first, note: null }
-  const match = surfaces.find((atlas) => atlas.key === requested)
+  const match = drawableAtlases(catalog).find((atlas) => atlas.key === requested)
   if (match) return { atlas: match, note: null }
-  const known = catalog.atlases.find((atlas) => atlas.key === requested)
-  const why = known ? `${requested} is a ${known.kind} atlas, not drawn on the surface` : `${requested} is not in this data folder`
-  return { atlas: first, note: `Atlas from the link: ${why}; showing ${first.key}.` }
+  return { atlas: first, note: `Atlas from the link: ${requested} is not in this data folder; showing ${first.key}.` }
 }

@@ -30,20 +30,25 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   removed only when it matches the region's own hemisphere (`L_`/`LH_` and ` (L)` for L, `R_`/`RH_`
   and ` (R)` for R). A bare name matches every region of that name in every atlas: Schaefer
   `Vis_1` returns the parcel of that name in each hemisphere of both 7-network atlases, which are
-  different parcels (use `--atlas`). `matched_text` is the form that matched (`V1`).
+  different parcels (use `--atlas`). Underscores of a bare label
+  can be typed as spaces (`Vis 1`, or `Vis 1 (L)` for one hemisphere). `matched_text` is the form that matched (`V1`).
   A region matched exactly that an alias also names keeps that alias's `alias_citation`.
+  When exact matches differ only in letter case, the ones written as the term is come first; the
+  others are still returned.
 - alias: equality with a term in an alias table (`--aliases FILE`, default
   `src/menti/aliases.yaml`). Every entry needs a citation; the loader rejects one without,
   and rejects a term that repeats an earlier entry's term (casefolded). The shipped
   table maps common terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
   HCP-MMP areas in both hemispheres, each cited to the page that ties the term to those areas:
-  Glasser et al. (2016), Supplementary Neuroanatomical Results, and for the retrosplenial terms also
+  Glasser et al. (2016), Supplementary Neuroanatomical Results, and for the scene-selective regions
   Sulpizio et al. (2020) and Rolls et al. (2024). `retrosplenial cortex`, `retrosplenial complex`
   and `RSC` return both readings of the name: area RSC (the anatomical retrosplenial cortex) and
   POS1, ProS and DVT, which the scene-selective region of fMRI studies spans; `retrosplenial scene
-  area` returns only POS1, ProS and DVT. A citation that relies on several sources lists them
+  area` returns only POS1, ProS and DVT. `parahippocampal place area` and `PPA` return PHA1-3 and VMV1-3,
+  the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
+  Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
-- fuzzy: the term as a whole token inside a label or name, or a difflib ratio of at least 0.85.
+- fuzzy: the term as a whole token inside a label (also typed with spaces for underscores, `PFCl 1`) or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 
 ## at
@@ -59,6 +64,15 @@ is reserved for transforms between template spaces.
 - Volume atlases: voxel under the point through the NIfTI affine. A point outside the grid is
   `outside_volume`. A point exactly on a voxel boundary (within 1e-6 voxel) is `ambiguous` with
   every neighboring voxel listed, unless they all carry the same label.
+- The fsLR data folder has one volume atlas, `tians4` (subcortex), in the same space as the surface
+  atlases, so it answers every query too. A cortical point gets a `tians4` entry with status
+  `nearest` (null unless a subcortical voxel is within `--max-distance`), and a point in the
+  subcortex gets a `tians4` label and exit code 0 where the surface atlases alone would give 1 or 3.
+  Its grid is 2 mm, so a point with an odd integer coordinate lies on a voxel boundary and can be
+  `ambiguous`. `--atlas` limits the query to one atlas.
+- `resolve` ignores letter case, so `PGp` (an HCP-MMP parietal area) and `pGP` (the posterior
+  globus pallidus in `tians4`) match each other: either term returns both, with their atlas and
+  name. Pass `--atlas` to get one.
 - An unlabeled vertex or voxel, or one beyond `--max-distance` (default 5 mm), gives status
   `nearest` with a `reason`. `nearest` holds the closest labeled vertex or voxel within
   `--max-distance` and its distance, or null when there is none. It is never a label.
@@ -113,6 +127,9 @@ this encoder and `frontend/src/state/viewUrl.ts` are both tested against.
   neither reads nor checks the file, and `serve` has no overlay endpoint yet.
 - `--opacity` is a decimal from 0 to 1; the state in the JSON output carries the rounded value the link holds.
 
+The viewer draws a volume atlas such as `tians4` as one mesh per region inside a translucent brain
+outline; `--surface` does not apply to it.
+
 ## snap
 
 `menti snap <arguments of show> -o out.png [--force] [--width PX] [--height PX] [--timeout S] [--frontend DIR] [--data DIR]`
@@ -142,8 +159,8 @@ Nothing is captured unless the page reports the requested view as drawn. Each of
 with a message, and no file is written:
 
 - a region id whose hemisphere is not in sight: the other side of `--hemi`, a right hemisphere id in
-  a medial view with both hemispheres, or a left hemisphere id in a lateral view with both (the right
-  hemisphere covers the left one). The message names the `--hemi` to pass or, for ids on both
+  a medial view with both hemispheres, or a left hemisphere id of a surface atlas in a lateral view with
+  both (the right hemisphere covers the left one). The message names the `--hemi` to pass or, for ids on both
   hemispheres, `--view superior` or one snapshot per hemisphere. `show` accepts these;
 - anything the page would list in its link notice or a banner (ignored parameter, unknown atlas or id),
   missing or unusable data, or a surface the data folder lacks;
@@ -156,6 +173,9 @@ with a message, and no file is written:
 
 A highlighted region can still face away from the camera (for example an area of the medial wall in a
 lateral view). That is what the link shows, so it is not an error: look at the picture and choose `--view`.
+In a volume atlas a region behind others can look faint, and in a lateral view with both hemispheres
+the left and right regions merge into one patch; `--view superior` or one snapshot per hemisphere is
+clearer.
 
 Ending the browser after a timeout can take a few seconds more than `--timeout`, and a browser process
 that no longer responds can take much longer.
