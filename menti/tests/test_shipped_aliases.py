@@ -104,36 +104,74 @@ def test_parahippocampal_place_area_is_the_six_areas_both_sources_name(shipped):
         assert set(by_term[term]) == expected
 
 
-# The regions of each structure at scale I of the Tian atlas, as in its label files.
-TIAN = {
-    "hippocampus": {"HIP-head-m1", "HIP-head-m2", "HIP-head-l", "HIP-body", "HIP-tail"},
-    "thalamus": {"THA-DAl", "THA-DAm", "THA-VAs", "THA-VAia", "THA-VAip", "THA-DP", "THA-VPm", "THA-VPl"},
-    "amygdala": {"lAMY", "mAMY"},
-    "caudate nucleus": {"CAU-DA", "CAU-VA", "CAU-tail", "CAU-body"},
-    "nucleus accumbens": {"NAc-shell", "NAc-core"},
-    "putamen": {"PUT-DA", "PUT-VA", "PUT-DP", "PUT-VP"},
-    "globus pallidus": {"aGP", "pGP"},
-}
+# The Tian regions of every shipped term, left and right alike. Terms that share a line mean the same regions.
+TIAN_TERMS = """
+hippocampus; HIP = HIP-head-m1 HIP-head-m2 HIP-head-l HIP-body HIP-tail
+anterior hippocampus; aHIP; hippocampus head; hippocampal head = HIP-head-m1 HIP-head-m2 HIP-head-l
+hippocampus head, medial division; HIP-head-m = HIP-head-m1 HIP-head-m2
+hippocampus head, lateral division = HIP-head-l
+posterior hippocampus; pHIP = HIP-body HIP-tail
+hippocampus body; hippocampal body = HIP-body
+hippocampus tail; hippocampal tail = HIP-tail
+thalamus; THA = THA-DAl THA-DAm THA-VAs THA-VAia THA-VAip THA-DP THA-VPm THA-VPl
+anterior thalamus; aTHA = THA-DAl THA-DAm THA-VAs THA-VAia THA-VAip
+dorsoanterior thalamus; THA-DA = THA-DAl THA-DAm
+lateral dorsoanterior thalamus = THA-DAl
+medial dorsoanterior thalamus = THA-DAm
+ventroanterior thalamus; THA-VA = THA-VAs THA-VAia THA-VAip
+superior ventroanterior thalamus = THA-VAs
+inferior ventroanterior thalamus; THA-VAi = THA-VAia THA-VAip
+posterior thalamus; pTHA = THA-DP THA-VPm THA-VPl
+dorsoposterior thalamus = THA-DP
+ventroposterior thalamus; THA-VP = THA-VPm THA-VPl
+medial ventroposterior thalamus = THA-VPm
+lateral ventroposterior thalamus = THA-VPl
+amygdala; AMY = lAMY mAMY
+lateral amygdala = lAMY
+medial amygdala = mAMY
+caudate nucleus; caudate; CAU = CAU-DA CAU-VA CAU-tail CAU-body
+anterior caudate; aCAU = CAU-DA CAU-VA
+dorsoanterior caudate = CAU-DA
+ventroanterior caudate = CAU-VA
+posterior caudate; pCAU = CAU-tail CAU-body
+caudate tail = CAU-tail
+caudate body = CAU-body
+nucleus accumbens; NAc = NAc-shell NAc-core
+nucleus accumbens, shell; nucleus accumbens shell = NAc-shell
+nucleus accumbens, core; nucleus accumbens core = NAc-core
+putamen; PUT = PUT-DA PUT-VA PUT-DP PUT-VP
+anterior putamen; aPUT = PUT-DA PUT-VA
+dorsoanterior putamen = PUT-DA
+ventroanterior putamen = PUT-VA
+posterior putamen; pPUT = PUT-DP PUT-VP
+dorsoposterior putamen = PUT-DP
+ventroposterior putamen = PUT-VP
+globus pallidus; GP = aGP pGP
+anterior globus pallidus = aGP
+posterior globus pallidus = pGP
+"""
+TIAN = {term: set(regions.split())
+        for terms, regions in (line.split(" = ") for line in TIAN_TERMS.strip().splitlines())
+        for term in terms.split("; ")}
+TIAN_REGIONS = set().union(*TIAN.values())
 
 
 def _tian(alias):
     return {area for atlas, area, _ in map(_split, alias.ids) if atlas == "tians4"}
 
 
-def test_subcortical_structures_map_to_all_their_tian_regions(shipped):
-    by_term = {a.term: a for a in shipped}
-    assert {term: _tian(by_term[term]) for term in TIAN} == TIAN
-    assert sum(map(len, TIAN.values())) == 27
+def test_every_tian_term_maps_to_its_regions(shipped):
+    assert {a.term: _tian(a) for a in shipped if _tian(a)} == TIAN
+    assert len(TIAN_REGIONS) == 27
 
 
 def test_tian_quotes_name_no_region_the_entry_leaves_out(shipped):
     """With the check above, the regions named in a quote are exactly the entry's Tian regions."""
-    regions = set().union(*TIAN.values())
     for a in shipped:
         for m in _segments(a.citation):
             if m["source"].startswith("Tian Y"):
                 named = {"THA-VAs" if w == "THA-Vas" else w for w in re.findall(r"[A-Za-z0-9-]+", m["quote"])}
-                assert named & regions == _tian(a), a.term
+                assert named & TIAN_REGIONS == _tian(a), a.term
 
 
 def test_hippocampus_keeps_the_hcpmmp_area(shipped):
@@ -142,17 +180,22 @@ def test_hippocampus_keeps_the_hcpmmp_area(shipped):
 
 
 def _real_catalog():
+    """Region ids of the data folder MENTI_DATA names, by atlas, for the atlases the alias table uses."""
     root = os.environ.get("MENTI_DATA")
     if not root or not (Path(root) / "catalog.json").is_file():
-        return None
+        return {}
     cat = json.loads((Path(root) / "catalog.json").read_text())
-    ids = {r["id"] for r in cat.get("regions", [])}
-    return ids if all(any(i.startswith(f"{key}:") for i in ids) for key in ("hcpmmp1", "tians4")) else None
+    found = {}
+    for region in cat.get("regions", []):
+        atlas = region["id"].partition(":")[0]
+        if atlas in ("hcpmmp1", "tians4"):
+            found.setdefault(atlas, set()).add(region["id"])
+    return found
 
 
 def test_every_id_exists_in_a_built_catalog(shipped):
-    ids = _real_catalog()
-    if ids is None:
-        pytest.skip("MENTI_DATA does not point at a data folder with the hcpmmp1 and tians4 atlases")
-    missing = sorted({rid for a in shipped for rid in a.ids} - ids)
-    assert not missing
+    found = _real_catalog()
+    if not found:
+        pytest.skip("MENTI_DATA does not point at a data folder with the hcpmmp1 or tians4 atlas")
+    used = {rid for a in shipped for rid in a.ids if rid.partition(":")[0] in found}
+    assert not sorted(used - set().union(*found.values()))
