@@ -38,7 +38,7 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
 - alias: equality with a term in an alias table (`--aliases FILE`, default
   `src/menti/aliases.yaml`). Every entry needs a citation; the loader rejects one without,
   and rejects a term that repeats an earlier entry's term (casefolded). The shipped
-  table maps common terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
+  table maps common cortical terms (for example `dlPFC`, `Broca's area`, `MT+`, `supplementary motor area`) to
   HCP-MMP areas in both hemispheres, each cited to the page that ties the term to those areas:
   Glasser et al. (2016), Supplementary Neuroanatomical Results, and for the scene-selective regions
   Sulpizio et al. (2020) and Rolls et al. (2024). `retrosplenial cortex`, `retrosplenial complex`
@@ -48,6 +48,12 @@ Candidates are ordered exact, alias, fuzzy; ties are all returned, never one pic
   the areas both papers name; Sulpizio et al. also place parts of it in the anterior V3, V4 and V8, and
   Rolls et al. also list VVC. None of these are returned. A citation that relies on several sources lists them
   separated by ` | `.
+  Subcortical terms (for example `putamen`, `globus pallidus`, `anterior hippocampus`, `NAc`) map to the
+  scale IV regions of the Tian atlas (`tians4`) that make up the structure, cited to the nomenclature table
+  its authors publish with the atlas. Names such as `anterior thalamus`, `medial amygdala` or `posterior
+  globus pallidus` are divisions of that atlas, drawn from functional connectivity; they are not the anatomical
+  nuclei or segments of similar names. `hippocampus` returns the HCP-MMP area `H` and the `tians4` regions;
+  `show` draws one atlas at a time, so pass `--atlas` to `resolve` to get the ids of one.
 - fuzzy: the term as a whole token inside a label (also typed with spaces for underscores, `PFCl 1`) or name, or a difflib ratio of at least 0.85.
   A fuzzy match whose digits differ from the term's is dropped, so `parcel 1` does not return `parcel 10`.
 
